@@ -6,6 +6,10 @@ describe("order source labels", () => {
     expect(orderSourceLabel("ai", { direction: "inbound", access_source: "phone", purpose: null })).toBe("Phone");
     expect(orderSourceLabel("ai", { direction: "inbound", access_source: "phone", purpose: "ghl_voice" })).toBe("GHL Voice");
   });
+  it("identifies GoHighLevel web calls and web chat", () => {
+    expect(orderSourceLabel("ai", { direction: "inbound", access_source: "browser", purpose: "ghl_web_call" })).toBe("GHL Web call");
+    expect(orderSourceLabel("ai", { direction: "inbound", access_source: "browser", purpose: "ghl_web_chat" })).toBe("GHL Web chat");
+  });
   it("identifies website text chat", () => {
     expect(orderSourceLabel("ai", { direction: "inbound", access_source: "browser", purpose: "website_chat" })).toBe("Chat");
   });

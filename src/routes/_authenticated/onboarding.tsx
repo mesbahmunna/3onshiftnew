@@ -34,6 +34,8 @@ import { OpeningHoursEditor } from "@/components/opening-hours-editor";
 import { MenuManager } from "@/components/menu-manager";
 import { supabase } from "@/integrations/supabase/client";
 import { STATE_TIMEZONES } from "@/lib/format";
+import { getWebsiteGhlWidget } from "@/lib/ghl.functions";
+import { buildGhlEmbedCode } from "@/lib/ghl-widget";
 import { PHONE_PUBLIC_ORIGIN } from "@/lib/phone-rules";
 import type { ParsedGooglePlace } from "@/lib/places";
 import { cn } from "@/lib/utils";
@@ -289,7 +291,19 @@ function StepCard({
     typeof window !== "undefined" && window.location.origin
       ? window.location.origin
       : PHONE_PUBLIC_ORIGIN;
-  const widgetSnippet = `<script src="${origin}/api/public/widget/embed.js?restaurant=${encodeURIComponent(restaurant!.slug)}" async></script>`;
+  const ghlWidgetQuery = useQuery({
+    queryKey: ["website-ghl-widget", restaurant?.id],
+    queryFn: () => getWebsiteGhlWidget({ data: { restaurantId: restaurant!.id } }),
+    enabled: Boolean(restaurant?.id),
+  });
+  const ghlWidget = ghlWidgetQuery.data ?? null;
+  const ghlEmbedCode =
+    ghlWidget?.mode === "ghl" && ghlWidget.widgetId
+      ? buildGhlEmbedCode({ widgetId: ghlWidget.widgetId, scriptUrl: ghlWidget.scriptUrl })
+      : null;
+  const widgetSnippet =
+    ghlEmbedCode ??
+    `<script src="${origin}/api/public/widget/embed.js?restaurant=${encodeURIComponent(restaurant!.slug)}" async></script>`;
 
   return (
     <section className="rounded-3xl border bg-card p-5 shadow-sm sm:p-7 lg:p-8">
@@ -339,7 +353,9 @@ function StepCard({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-medium">
                     <Globe className="size-4 text-primary" />
-                    Add 3onShift Chat &amp; Talk to your website
+                    {ghlEmbedCode
+                      ? "Add GoHighLevel Web Chat & Voice Widget to your website"
+                      : "Add 3onShift Chat & Talk to your website"}
                   </div>
                   <Button asChild variant="outline" size="sm" className="rounded-full">
                     <Link to="/website">

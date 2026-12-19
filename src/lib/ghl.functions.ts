@@ -39,11 +39,14 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
       supabaseAdmin
         .from("restaurant_ghl_integrations")
         .select(
-          "restaurant_id, enabled, api_key_prefix, outbound_webhook_url, outbound_webhook_secret, send_twilio_sms, last_inbound_at, last_outbound_at, last_outbound_error, updated_at",
+          "restaurant_id, enabled, api_key_prefix, outbound_webhook_url, outbound_webhook_secret, send_twilio_sms, web_widget_id, web_widget_script_url, web_channel_mode, last_inbound_at, last_outbound_at, last_outbound_error, updated_at",
         )
         .eq("restaurant_id", data.restaurantId)
         .maybeSingle(),
     ]);
+
+    const { normaliseGhlWebChannelMode, DEFAULT_GHL_WIDGET_SCRIPT_URL } =
+      await import("@/lib/ghl-widget");
 
     return {
       slug: restaurant?.slug ?? "",
@@ -54,10 +57,21 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
       outboundWebhookUrl: row?.outbound_webhook_url ?? "",
       hasWebhookSecret: Boolean(row?.outbound_webhook_secret),
       sendTwilioSms: row?.send_twilio_sms ?? false,
+      webWidgetId: row?.web_widget_id ?? "",
+      webWidgetScriptUrl: row?.web_widget_script_url ?? DEFAULT_GHL_WIDGET_SCRIPT_URL,
+      webChannelMode: normaliseGhlWebChannelMode(row?.web_channel_mode),
       lastInboundAt: row?.last_inbound_at ?? null,
       lastOutboundAt: row?.last_outbound_at ?? null,
       lastOutboundError: row?.last_outbound_error ?? null,
     };
+  });
+
+export const getWebsiteGhlWidget = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(restaurantInput)
+  .handler(async ({ data }) => {
+    const { getPublicGhlWebWidgetByRestaurantId } = await import("@/lib/ghl.server");
+    return getPublicGhlWebWidgetByRestaurantId(data.restaurantId);
   });
 
 export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
@@ -68,6 +82,9 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
       enabled: z.boolean(),
       outboundWebhookUrl: z.string().trim().max(500),
       sendTwilioSms: z.boolean(),
+      webWidgetInput: z.string().trim().max(2000).default(""),
+      webWidgetScriptUrl: z.string().trim().max(500).optional(),
+      webChannelMode: z.enum(["ghl", "native"]).default("ghl"),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -76,6 +93,9 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
     if (data.outboundWebhookUrl && !isValidGhlWebhookUrl(data.outboundWebhookUrl)) {
       throw new Error("Outbound webhook URL must start with https://");
     }
+
+    const { parseGhlWidgetInput } = await import("@/lib/ghl-widget");
+    const parsedWidget = parseGhlWidgetInput(data.webWidgetInput, data.webWidgetScriptUrl);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: existing } = await supabaseAdmin
@@ -94,6 +114,9 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
         outbound_webhook_url: data.outboundWebhookUrl,
         outbound_webhook_secret: secret,
         send_twilio_sms: data.sendTwilioSms,
+        web_widget_id: parsedWidget.widgetId,
+        web_widget_script_url: parsedWidget.scriptUrl,
+        web_channel_mode: data.webChannelMode,
       },
       { onConflict: "restaurant_id" },
     );
@@ -107,10 +130,15 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
         targetId: data.restaurantId,
         restaurantId: data.restaurantId,
         label: await restaurantName(supabaseAdmin, data.restaurantId),
-        details: { enabled: data.enabled, sendTwilioSms: data.sendTwilioSms },
+        details: {
+          enabled: data.enabled,
+          sendTwilioSms: data.sendTwilioSms,
+          webChannelMode: data.webChannelMode,
+          hasWebWidget: Boolean(parsedWidget.widgetId),
+        },
       });
     }
-    return { saved: true };
+    return { saved: true, webWidgetId: parsedWidget.widgetId, webWidgetScriptUrl: parsedWidget.scriptUrl };
   });
 
 export const rotateGhlApiKey = createServerFn({ method: "POST" })

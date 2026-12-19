@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLiveVoice, type LiveEvent } from "@/hooks/use-live-voice";
 import { formatAud, formatDateTime } from "@/lib/format";
+import { deriveGhlResourcesUrl, type PublicGhlWebWidget } from "@/lib/ghl-widget";
 import { cn } from "@/lib/utils";
 import type { WidgetOrderDraft } from "@/lib/widget.server";
 import { marketingDemoDisplay, parseDemoFlag } from "@/lib/marketing-demo";
@@ -63,6 +64,7 @@ type WidgetInfo = {
   timezone: string;
   languageLabel: string;
   widgetAllowed?: boolean;
+  ghlWebWidget?: PublicGhlWebWidget | null;
   reservationsEnabled: boolean;
   maxPartySize: number;
   advanceDays: number;
@@ -152,6 +154,10 @@ function PublicWidgetPage() {
     );
   }
 
+  const hasGhlWebWidget =
+    !demoFlag &&
+    Boolean(info.ghlWebWidget?.mode === "ghl" && info.ghlWebWidget.widgetId);
+
   return (
     <main className="flex h-screen flex-col bg-background text-foreground">
       <header
@@ -165,32 +171,34 @@ function PublicWidgetPage() {
           </p>
         </div>
         <div className="flex items-center gap-1">
-          <div className="flex rounded-full bg-black/15 p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setMode("chat")}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
-                mode === "chat"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "opacity-85 hover:opacity-100",
-              )}
-            >
-              <MessageSquare className="size-3" /> Chat
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("talk")}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
-                mode === "talk"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "opacity-85 hover:opacity-100",
-              )}
-            >
-              <Phone className="size-3" /> Talk
-            </button>
-          </div>
+          {!hasGhlWebWidget ? (
+            <div className="flex rounded-full bg-black/15 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setMode("chat")}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
+                  mode === "chat"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "opacity-85 hover:opacity-100",
+                )}
+              >
+                <MessageSquare className="size-3" /> Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("talk")}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-colors",
+                  mode === "talk"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "opacity-85 hover:opacity-100",
+                )}
+              >
+                <Phone className="size-3" /> Talk
+              </button>
+            </div>
+          ) : null}
           {typeof window !== "undefined" && window.parent !== window && (
             <button
               type="button"
@@ -213,6 +221,13 @@ function PublicWidgetPage() {
           Our assistant is currently offline. Please try again later or call the restaurant
           directly.
         </div>
+      ) : hasGhlWebWidget && info.ghlWebWidget ? (
+        <WidgetGhlHosted
+          info={info}
+          ghlWidget={info.ghlWebWidget}
+          accentColor={color}
+          accentText={accentText}
+        />
       ) : mode === "chat" ? (
         <WidgetChat
           key={demoDisplay ? "demo" : "live"}
@@ -235,6 +250,76 @@ function PublicWidgetPage() {
         Powered by <span className="font-semibold text-foreground">{WIDGET_BRAND_NAME}</span>
       </footer>
     </main>
+  );
+}
+
+function WidgetGhlHosted({
+  info,
+  ghlWidget,
+  accentColor,
+  accentText,
+}: {
+  info: WidgetInfo;
+  ghlWidget: PublicGhlWebWidget;
+  accentColor: string;
+  accentText: string;
+}) {
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[data-widget-id="${ghlWidget.widgetId}"]`,
+    );
+    if (existing) {
+      setLoaded(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = ghlWidget.scriptUrl;
+    script.async = true;
+    script.setAttribute("data-resources-url", deriveGhlResourcesUrl(ghlWidget.scriptUrl));
+    script.setAttribute("data-widget-id", ghlWidget.widgetId);
+    script.onload = () => setLoaded(true);
+    document.body.appendChild(script);
+    return () => {
+      script.remove();
+      document.querySelectorAll("chat-widget").forEach((el) => el.remove());
+    };
+  }, [ghlWidget.scriptUrl, ghlWidget.widgetId]);
+
+  function openGhlWidget() {
+    const lc = (
+      window as unknown as {
+        leadConnector?: { chatWidget?: { openWidget?: () => void } };
+      }
+    ).leadConnector;
+    lc?.chatWidget?.openWidget?.();
+  }
+
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+      <div
+        className="flex size-12 items-center justify-center rounded-2xl shadow-sm"
+        style={{ backgroundColor: accentColor, color: accentText }}
+      >
+        <MessageSquare className="size-6" />
+      </div>
+      <div className="max-w-sm space-y-1.5">
+        <h2 className="text-base font-semibold text-foreground">{info.name} AI Assistant</h2>
+        <p className="text-sm text-muted-foreground">
+          {loaded
+            ? "Use the chat & voice bubble in the bottom-right corner to ask about the menu, place a pickup or delivery order, or book a table."
+            : "Loading live Web Chat & Voice assistant…"}
+        </p>
+      </div>
+      <Button
+        type="button"
+        onClick={openGhlWidget}
+        style={{ backgroundColor: accentColor, color: accentText }}
+      >
+        Open Chat &amp; Voice Assistant
+      </Button>
+    </div>
   );
 }
 

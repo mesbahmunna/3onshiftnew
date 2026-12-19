@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import {
   Bot,
   CalendarDays,
@@ -21,6 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PHONE_PUBLIC_ORIGIN } from "@/lib/phone-rules";
+import { getWebsiteGhlWidget } from "@/lib/ghl.functions";
+import { buildGhlEmbedCode } from "@/lib/ghl-widget";
 import {
   WIDGET_BRAND_NAME,
   WIDGET_COLOR_PRESETS,
@@ -107,6 +110,16 @@ function WebsiteIntegrationPage() {
   const [icon, setIcon] = useState<WidgetIconId>("bot");
   const [label, setLabel] = useState("Ask AI");
 
+  const ghlWidgetQuery = useQuery({
+    queryKey: ["website-ghl-widget", r.id],
+    queryFn: () => getWebsiteGhlWidget({ data: { restaurantId: r.id } }),
+  });
+  const ghlWidget = ghlWidgetQuery.data ?? null;
+  const ghlEmbedCode =
+    ghlWidget?.mode === "ghl" && ghlWidget.widgetId
+      ? buildGhlEmbedCode({ widgetId: ghlWidget.widgetId, scriptUrl: ghlWidget.scriptUrl })
+      : null;
+
   const safeColor = normaliseHexColor(color);
   const safeReserveColor = normaliseHexColor(reserveColor);
   const textColor = contrastTextColor(safeColor);
@@ -124,6 +137,7 @@ function WebsiteIntegrationPage() {
     label: label.trim(),
   });
   const embedCode = `<script src="${origin}/api/public/widget/embed.js?${params.toString()}" async></script>`;
+  const activeEmbedCode = ghlEmbedCode ?? embedCode;
   const directUrl = `${origin}/widget/${encodeURIComponent(r.slug)}?color=${encodeURIComponent(safeColor)}`;
 
   const reserveParams = new URLSearchParams({
@@ -134,7 +148,7 @@ function WebsiteIntegrationPage() {
   const reserveDirectUrl = `${origin}/reserve/${encodeURIComponent(r.slug)}?color=${encodeURIComponent(safeReserveColor)}`;
 
   async function copyCode() {
-    await navigator.clipboard.writeText(embedCode);
+    await navigator.clipboard.writeText(activeEmbedCode);
     setCopied(true);
     toast.success("Website embed code copied");
     setTimeout(() => setCopied(false), 2000);
@@ -232,12 +246,34 @@ function WebsiteIntegrationPage() {
           </div>
 
           <div className="space-y-2">
+            {ghlEmbedCode && (
+              <div className="rounded-2xl border border-primary/30 bg-primary/5 p-3.5 text-xs text-muted-foreground">
+                <p className="font-semibold text-foreground">
+                  GoHighLevel Web Chat &amp; Web Call Widget is active
+                </p>
+                <p className="mt-1">
+                  This embeds your GHL Sub-Account Chat &amp; Voice AI widget directly. Any existing{" "}
+                  <code className="rounded bg-background px-1">/api/public/widget/embed.js</code>{" "}
+                  snippet on your site also switches to this GHL widget automatically.{" "}
+                  <Link
+                    to="/settings"
+                    search={{ tab: "phone" }}
+                    className="font-medium text-primary underline underline-offset-2"
+                  >
+                    Manage in GHL settings
+                  </Link>
+                  .
+                </p>
+              </div>
+            )}
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Paste this code before &lt;/body&gt; on your website
+              {ghlEmbedCode
+                ? "GoHighLevel Web Chat & Web Call Embed Code (paste before </body>)"
+                : "Paste this code before </body> on your website"}
             </p>
             <div className="rounded-2xl border bg-muted/50 p-4">
               <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs leading-6 text-foreground">
-                {embedCode}
+                {activeEmbedCode}
               </pre>
             </div>
             <div className="flex flex-wrap gap-2 pt-1">

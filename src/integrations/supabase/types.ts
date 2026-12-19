@@ -1480,6 +1480,9 @@ export type Database = {
           restaurant_id: string
           send_twilio_sms: boolean
           updated_at: string
+          web_channel_mode: string
+          web_widget_id: string
+          web_widget_script_url: string
         }
         ComputedFields: never
         Insert: {
@@ -1495,6 +1498,9 @@ export type Database = {
           restaurant_id: string
           send_twilio_sms?: boolean
           updated_at?: string
+          web_channel_mode?: string
+          web_widget_id?: string
+          web_widget_script_url?: string
         }
         Update: {
           api_key_hash?: string | null
@@ -1509,6 +1515,9 @@ export type Database = {
           restaurant_id?: string
           send_twilio_sms?: boolean
           updated_at?: string
+          web_channel_mode?: string
+          web_widget_id?: string
+          web_widget_script_url?: string
         }
         Relationships: [
           {

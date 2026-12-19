@@ -26,6 +26,7 @@ export const Route = createFileRoute("/api/public/widget/info")({
             timezone: restaurant.timezone,
             languageLabel: restaurant.languageLabel,
             widgetAllowed: restaurant.widgetAllowed,
+            ghlWebWidget: restaurant.ghlWebWidget,
             reservationsEnabled: restaurant.reservations_enabled,
             maxPartySize: restaurant.reservation_max_party_size,
             minPartySize: restaurant.reservation_min_party_size,

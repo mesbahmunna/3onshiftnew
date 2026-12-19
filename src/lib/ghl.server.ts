@@ -3,6 +3,13 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { resolveGhlOrderItems } from "@/lib/ghl-menu-match";
 import { emitGhlEvent } from "@/lib/ghl-outbound.server";
+import {
+  DEFAULT_GHL_WIDGET_SCRIPT_URL,
+  isValidGhlWidgetId,
+  isValidGhlWidgetScriptUrl,
+  normaliseGhlWebChannelMode,
+  type PublicGhlWebWidget,
+} from "@/lib/ghl-widget";
 import { createOrderPaymentLink, markPaymentLinkSent } from "@/lib/order-payments.server";
 import { requireOrderTime, checkOrderTime } from "@/lib/order-timing";
 import { PHONE_PUBLIC_ORIGIN, resolveCustomerDetails } from "@/lib/phone-rules";
@@ -323,6 +330,59 @@ export async function runGhlAvailabilityCheck(restaurant: Restaurant, rawBody: u
   };
 }
 
+const ghlChannelSchema = z.enum(["phone", "web_call", "web_chat"]).default("phone");
+type GhlChannel = z.infer<typeof ghlChannelSchema>;
+
+function ghlChannelCallFields(channel: GhlChannel = "phone") {
+  if (channel === "web_call") {
+    return { access_source: "browser" as const, purpose: "ghl_web_call" as const };
+  }
+  if (channel === "web_chat") {
+    return { access_source: "browser" as const, purpose: "ghl_web_chat" as const };
+  }
+  return { access_source: "phone" as const, purpose: "ghl_voice" as const };
+}
+
+export async function getPublicGhlWebWidgetByRestaurantId(
+  restaurantId: string,
+): Promise<PublicGhlWebWidget | null> {
+  const { data } = await supabaseAdmin
+    .from("restaurant_ghl_integrations")
+    .select("enabled, web_channel_mode, web_widget_id, web_widget_script_url")
+    .eq("restaurant_id", restaurantId)
+    .maybeSingle();
+
+  if (!data?.enabled) return null;
+  if (normaliseGhlWebChannelMode(data.web_channel_mode) !== "ghl") return null;
+  const widgetId = (data.web_widget_id ?? "").trim();
+  if (!isValidGhlWidgetId(widgetId)) return null;
+
+  const rawUrl = (data.web_widget_script_url ?? "").trim();
+  const scriptUrl = isValidGhlWidgetScriptUrl(rawUrl)
+    ? new URL(rawUrl).toString()
+    : DEFAULT_GHL_WIDGET_SCRIPT_URL;
+
+  return {
+    mode: "ghl",
+    widgetId,
+    scriptUrl,
+  };
+}
+
+export async function getPublicGhlWebWidget(
+  slug: string,
+): Promise<PublicGhlWebWidget | null> {
+  const cleanSlug = slug.trim();
+  if (!cleanSlug) return null;
+  const { data: restaurant } = await supabaseAdmin
+    .from("restaurants")
+    .select("id")
+    .eq("slug", cleanSlug)
+    .maybeSingle();
+  if (!restaurant?.id) return null;
+  return getPublicGhlWebWidgetByRestaurantId(restaurant.id);
+}
+
 const ghlOrderSchema = z.object({
   order_type: z.enum(["pickup", "delivery"]),
   customer_name: z.string().trim().min(1).max(120),
@@ -334,6 +394,7 @@ const ghlOrderSchema = z.object({
   notes: z.string().trim().max(1000).optional(),
   call_id: z.string().trim().max(120).optional(),
   caller_phone: z.string().trim().max(30).optional(),
+  channel: ghlChannelSchema,
   items: z
     .array(
       z.object({
@@ -354,6 +415,7 @@ async function ensureGhlCallRow(input: {
   providerCallId?: string | undefined;
   customerPhone?: string | null | undefined;
   outcome?: string;
+  channel?: GhlChannel;
 }): Promise<string> {
   const providerId = input.providerCallId?.trim();
   if (providerId) {
@@ -366,13 +428,14 @@ async function ensureGhlCallRow(input: {
     if (existing?.id) return existing.id;
   }
 
+  const callFields = ghlChannelCallFields(input.channel);
   const { data: created, error } = await supabaseAdmin
     .from("calls")
     .insert({
       restaurant_id: input.restaurantId,
       direction: "inbound",
-      access_source: "phone",
-      purpose: "ghl_voice",
+      access_source: callFields.access_source,
+      purpose: callFields.purpose,
       provider_call_id: providerId || null,
       customer_phone: input.customerPhone?.trim() || null,
       outcome: input.outcome ?? "completed",
@@ -472,6 +535,7 @@ export async function createGhlOrder(
     restaurantId: restaurant.id,
     providerCallId: parsed.call_id,
     customerPhone: details.phone,
+    channel: parsed.channel,
   });
 
   const { data: order, error: orderErr } = await supabaseAdmin
@@ -576,6 +640,7 @@ const ghlReservationSchema = z.object({
   notes: z.string().trim().max(1000).optional(),
   call_id: z.string().trim().max(120).optional(),
   caller_phone: z.string().trim().max(30).optional(),
+  channel: ghlChannelSchema,
 });
 
 export async function createGhlReservation(restaurant: Restaurant, rawBody: unknown) {
@@ -685,6 +750,7 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
     restaurantId: restaurant.id,
     providerCallId: parsed.call_id,
     customerPhone: details.phone,
+    channel: parsed.channel,
   });
 
   const { data: reservation, error: insertErr } = await supabaseAdmin
@@ -744,6 +810,7 @@ const ghlCallbackSchema = z.object({
   reason: z.string().trim().min(2).max(1000),
   call_id: z.string().trim().max(120).optional(),
   caller_phone: z.string().trim().max(30).optional(),
+  channel: ghlChannelSchema,
 });
 
 export async function createGhlCallback(restaurant: Restaurant, rawBody: unknown) {
@@ -760,6 +827,7 @@ export async function createGhlCallback(restaurant: Restaurant, rawBody: unknown
     restaurantId: restaurant.id,
     providerCallId: parsed.call_id,
     customerPhone: details.phone,
+    channel: parsed.channel,
   });
 
   const { data: cb, error } = await supabaseAdmin
@@ -787,17 +855,19 @@ const ghlCallLogSchema = z.object({
   usage_seconds: z.coerce.number().int().min(0).max(86400).optional(),
   started_at: z.string().datetime({ offset: true }).optional(),
   ended_at: z.string().datetime({ offset: true }).optional(),
+  channel: ghlChannelSchema,
 });
 
 export async function recordGhlCallLog(restaurant: Restaurant, rawBody: unknown) {
   const parsed = ghlCallLogSchema.parse(rawBody);
   const providerId = parsed.call_id?.trim() || null;
+  const callFields = ghlChannelCallFields(parsed.channel);
 
   const patch = {
     restaurant_id: restaurant.id,
     direction: "inbound",
-    access_source: "phone",
-    purpose: "ghl_voice",
+    access_source: callFields.access_source,
+    purpose: callFields.purpose,
     provider_call_id: providerId,
     customer_phone: parsed.customer_phone?.trim() || null,
     transcript: parsed.transcript ?? "",

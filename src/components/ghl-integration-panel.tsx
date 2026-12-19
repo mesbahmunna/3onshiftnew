@@ -1,17 +1,34 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, LoaderCircle, RefreshCw, Send, Webhook } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Globe,
+  KeyRound,
+  ListChecks,
+  LoaderCircle,
+  RefreshCw,
+  Send,
+  Webhook,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import {
   getGhlIntegration,
   rotateGhlApiKey,
   saveGhlIntegrationSettings,
   testGhlOutboundWebhook,
 } from "@/lib/ghl.functions";
+import {
+  buildGhlEmbedCode,
+  DEFAULT_GHL_WIDGET_SCRIPT_URL,
+  parseGhlWidgetInput,
+  type GhlWebChannelMode,
+} from "@/lib/ghl-widget";
 import { PHONE_PUBLIC_ORIGIN } from "@/lib/phone-rules";
 
 function CopyField({ label, value }: { label: string; value: string }) {
@@ -44,6 +61,9 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const [draftEnabled, setDraftEnabled] = useState<boolean | null>(null);
   const [draftWebhookUrl, setDraftWebhookUrl] = useState<string | null>(null);
   const [draftSendTwilioSms, setDraftSendTwilioSms] = useState<boolean | null>(null);
+  const [draftWebWidgetInput, setDraftWebWidgetInput] = useState<string | null>(null);
+  const [draftWebChannelMode, setDraftWebChannelMode] = useState<GhlWebChannelMode | null>(null);
+  const [copiedChecklist, setCopiedChecklist] = useState(false);
 
   const query = useQuery({
     queryKey: ["ghl-integration", restaurantId],
@@ -54,6 +74,23 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const enabled = draftEnabled ?? data?.enabled ?? false;
   const outboundWebhookUrl = draftWebhookUrl ?? data?.outboundWebhookUrl ?? "";
   const sendTwilioSms = draftSendTwilioSms ?? data?.sendTwilioSms ?? false;
+  const webWidgetInput = draftWebWidgetInput ?? data?.webWidgetId ?? "";
+  const webChannelMode = draftWebChannelMode ?? data?.webChannelMode ?? "ghl";
+  const baseWidgetScriptUrl = data?.webWidgetScriptUrl || DEFAULT_GHL_WIDGET_SCRIPT_URL;
+
+  const parsedWidgetResult = (() => {
+    try {
+      return {
+        parsed: parseGhlWidgetInput(webWidgetInput, baseWidgetScriptUrl),
+        error: null as string | null,
+      };
+    } catch (err) {
+      return {
+        parsed: null,
+        error: err instanceof Error ? err.message : "Invalid widget input",
+      };
+    }
+  })();
 
   const origin =
     typeof window !== "undefined" && window.location.origin
@@ -68,10 +105,19 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
           enabled,
           outboundWebhookUrl,
           sendTwilioSms,
+          webWidgetInput,
+          webWidgetScriptUrl: baseWidgetScriptUrl,
+          webChannelMode,
         },
       }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] });
+    onSuccess: async (res) => {
+      if (res.webWidgetId !== undefined) {
+        setDraftWebWidgetInput(res.webWidgetId);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] }),
+        queryClient.invalidateQueries({ queryKey: ["website-ghl-widget", restaurantId] }),
+      ]);
       toast.success("GoHighLevel settings saved");
     },
     onError: (err) =>
@@ -117,6 +163,44 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   }
 
   const kbUrl = `${origin}/kb/${data.slug}`;
+  const generatedGhlEmbed = parsedWidgetResult.parsed?.widgetId
+    ? buildGhlEmbedCode({
+        widgetId: parsedWidgetResult.parsed.widgetId,
+        scriptUrl: parsedWidgetResult.parsed.scriptUrl,
+      })
+    : "";
+
+  const setupChecklistText = [
+    `GoHighLevel Setup Checklist — ${data.restaurantName || data.slug}`,
+    ``,
+    `1. Knowledge Base (Web URL):`,
+    `   ${kbUrl}`,
+    ``,
+    `2. Auth Header on all Custom Actions:`,
+    `   Authorization: Bearer <your ghl_ API key>`,
+    ``,
+    `3. Endpoints & Channel Payload:`,
+    `   - GET  ${origin}/api/public/ghl/context`,
+    `   - POST ${origin}/api/public/ghl/availability`,
+    `   - POST ${origin}/api/public/ghl/order        (include "channel": "phone" | "web_call" | "web_chat")`,
+    `   - POST ${origin}/api/public/ghl/reservation  (include "channel": "phone" | "web_call" | "web_chat")`,
+    `   - POST ${origin}/api/public/ghl/callback     (include "channel": "phone" | "web_call" | "web_chat")`,
+    `   - POST ${origin}/api/public/ghl/call-log     (include "channel": "phone" | "web_call" | "web_chat")`,
+    ``,
+    `4. Website Chat & Voice Widget:`,
+    `   GHL Sub-Account -> Sites -> Chat Widget -> Live Chat / Voice AI -> copy <script> tag and paste into 3onShift.`,
+    `   Channel rule: Voice AI Phone sets "channel":"phone", Voice AI Web sets "channel":"web_call", Conversation AI Chat sets "channel":"web_chat".`,
+    ``,
+    `5. SMS Checkout Links:`,
+    `   Use GHL Workflow triggered on order.created (or payment_url returned by /order) to text Stripe /pay/<token>.`,
+  ].join("\n");
+
+  async function copyChecklist() {
+    await navigator.clipboard.writeText(setupChecklistText);
+    setCopiedChecklist(true);
+    toast.success("GoHighLevel setup checklist copied");
+    setTimeout(() => setCopiedChecklist(false), 1800);
+  }
 
   return (
     <section className="space-y-6 rounded-2xl border bg-card p-6">
@@ -203,6 +287,91 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
       </div>
 
       <div className="space-y-4 border-t pt-5">
+        <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+          <div className="flex items-center gap-2">
+            <Globe className="size-4 text-primary" />
+            <p className="text-sm font-semibold">Website Web Chat &amp; Web Call Widget</p>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Route website visitors through your GHL Sub-Account Chat &amp; Voice AI Widget (runs
+            both Web Chat and Web Call cleanly without serverless WebSocket limits).
+          </p>
+
+          <div className="space-y-1.5">
+            <Label>Website AI Mode</Label>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setDraftWebChannelMode("ghl")}
+                className={`rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors ${
+                  webChannelMode === "ghl"
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "bg-background text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span className="block font-semibold">GoHighLevel Web Chat &amp; Voice Widget</span>
+                <span className="mt-0.5 block opacity-80">
+                  Serves GHL Conversation AI &amp; Voice AI on your site and /widget/{data.slug}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraftWebChannelMode("native")}
+                className={`rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors ${
+                  webChannelMode === "native"
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "bg-background text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span className="block font-semibold">3onShift Native Chat</span>
+                <span className="mt-0.5 block opacity-80">
+                  Uses the built-in 3onShift website assistant instead of GHL
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor={`ghl-widget-input-${restaurantId}`}>
+              GHL Chat &amp; Voice Widget ID or &lt;script&gt; Snippet
+            </Label>
+            <Textarea
+              id={`ghl-widget-input-${restaurantId}`}
+              rows={3}
+              placeholder='Paste either your widget ID (e.g. 67f8aa112233445566778899) or the full <script src="https://widgets.leadconnectorhq.com/loader.js" ... data-widget-id="..."></script> from GHL Sites -> Chat Widget'
+              value={webWidgetInput}
+              onChange={(e) => setDraftWebWidgetInput(e.target.value)}
+              className="font-mono text-xs"
+            />
+            {parsedWidgetResult.error ? (
+              <p className="text-xs text-destructive">{parsedWidgetResult.error}</p>
+            ) : parsedWidgetResult.parsed?.widgetId ? (
+              <p className="text-xs text-muted-foreground">
+                Detected Widget ID:{" "}
+                <span className="font-mono font-medium text-foreground">
+                  {parsedWidgetResult.parsed.widgetId}
+                </span>{" "}
+                ({parsedWidgetResult.parsed.scriptUrl})
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Leave blank until you copy your widget from GHL Sub-Account → Sites → Chat Widget.
+              </p>
+            )}
+          </div>
+
+          {generatedGhlEmbed && webChannelMode === "ghl" && (
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-muted-foreground">
+                Ready-to-paste GHL Web Chat &amp; Voice Embed Snippet
+              </Label>
+              <pre className="overflow-x-auto rounded-lg border bg-background p-3 font-mono text-xs">
+                {generatedGhlEmbed}
+              </pre>
+            </div>
+          )}
+        </div>
+
         <div className="space-y-1.5">
           <Label htmlFor={`ghl-webhook-${restaurantId}`}>
             GHL Sub-Account Inbound Webhook URL (3onShift → GHL)
@@ -254,7 +423,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            disabled={saveMutation.isPending}
+            disabled={saveMutation.isPending || Boolean(parsedWidgetResult.error)}
             onClick={() => saveMutation.mutate()}
           >
             {saveMutation.isPending && <LoaderCircle className="size-3.5 animate-spin" />}
@@ -273,6 +442,46 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             )}
             Send test event
           </Button>
+        </div>
+
+        <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <ListChecks className="size-4 text-primary" />
+              GHL Sub-Account Setup Checklist (Phone, Web Call &amp; Web Chat)
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void copyChecklist()}>
+              {copiedChecklist ? (
+                <Check className="size-3.5 text-primary" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
+              {copiedChecklist ? "Copied checklist" : "Copy checklist"}
+            </Button>
+          </div>
+          <ol className="list-decimal space-y-1.5 pl-4 text-xs text-muted-foreground">
+            <li>
+              <strong className="text-foreground">Knowledge Base:</strong> Add{" "}
+              <code className="rounded bg-background px-1 py-0.5">{kbUrl}</code> under AI Agents →
+              Knowledge Base → Web URL.
+            </li>
+            <li>
+              <strong className="text-foreground">Voice AI (Phone &amp; Web Call):</strong> Attach
+              Custom Actions above with{" "}
+              <code className="rounded bg-background px-1 py-0.5">"channel": "phone"</code> (or{" "}
+              <code className="rounded bg-background px-1 py-0.5">"web_call"</code>).
+            </li>
+            <li>
+              <strong className="text-foreground">Conversation AI (Web Chat):</strong> Enable
+              Conversation AI on your Chat Widget using the same Knowledge Base + Custom Actions
+              passing <code className="rounded bg-background px-1 py-0.5">"channel": "web_chat"</code>.
+            </li>
+            <li>
+              <strong className="text-foreground">Chat &amp; Voice Widget:</strong> Copy your{" "}
+              <code className="rounded bg-background px-1 py-0.5">&lt;script&gt;</code> snippet from
+              Sites → Chat Widget and save it above.
+            </li>
+          </ol>
         </div>
       </div>
     </section>

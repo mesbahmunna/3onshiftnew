@@ -109,9 +109,11 @@ export async function getPublicWidgetRestaurant(slug: string) {
 
   // Plan access is decided here once, so every website path sees the same answer.
   const { checkServiceAccess } = await import("@/lib/subscriptions.server");
-  const [bookingAccess, widgetAccess] = await Promise.all([
+  const { getPublicGhlWebWidgetByRestaurantId } = await import("@/lib/ghl.server");
+  const [bookingAccess, widgetAccess, ghlWebWidget] = await Promise.all([
     checkServiceAccess(restaurant.id, "reservations"),
     checkServiceAccess(restaurant.id, "website_widget"),
+    getPublicGhlWebWidgetByRestaurantId(restaurant.id),
   ]);
   if (!bookingAccess.allowed) restaurant.reservations_enabled = false;
 
@@ -131,6 +133,7 @@ export async function getPublicWidgetRestaurant(slug: string) {
   return {
     ...restaurant,
     widgetAllowed: widgetAccess.allowed,
+    ghlWebWidget,
     closedDays,
     seatingAreas: restaurant.reservation_seating_enabled ? areas.data : [],
     specialDates: dates.data,
