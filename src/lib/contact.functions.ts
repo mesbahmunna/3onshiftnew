@@ -1,0 +1,104 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+export const ENQUIRY_TYPES = [
+  "General Enquiry",
+  "Sales & Pricing",
+  "Product Demonstration",
+  "Restaurant Onboarding",
+  "Technical Support",
+  "Billing & Payments",
+  "Multi-Location & Enterprise",
+  "Partnerships & Collaboration",
+  "Media Enquiry",
+  "Feedback & Suggestions",
+  "Other",
+] as const;
+
+export type EnquiryType = (typeof ENQUIRY_TYPES)[number];
+
+export const ENQUIRY_ROUTING: Record<EnquiryType, string> = {
+  "Sales & Pricing": "Sales Pipeline",
+  "Product Demonstration": "Demo Booking Pipeline",
+  "Restaurant Onboarding": "Onboarding Pipeline",
+  "Technical Support": "Support Tickets",
+  "Billing & Payments": "Accounts Team",
+  "Multi-Location & Enterprise": "Enterprise Sales",
+  "Partnerships & Collaboration": "Business Development",
+  "General Enquiry": "General Inbox",
+  "Media Enquiry": "General Inbox",
+  "Feedback & Suggestions": "General Inbox",
+  Other: "General Inbox",
+};
+
+export const contactInquirySchema = z.object({
+  name: z.string().trim().min(2, "Please enter your full name").max(120),
+  restaurantName: z.string().trim().max(160).optional(),
+  email: z.string().trim().email("Please enter a valid email address").max(200),
+  phone: z.string().trim().max(40).optional(),
+  country: z.string().trim().min(2, "Please select your country").max(100).optional(),
+  enquiryType: z.enum(ENQUIRY_TYPES).optional(),
+  interestedServices: z.array(z.string().trim().max(60)).max(10).optional(),
+  attachmentName: z.string().trim().max(200).optional(),
+  topic: z.enum(["demo", "setup", "multi-venue", "general"]),
+  message: z
+    .string()
+    .trim()
+    .min(10, "Please share a short message (at least 10 characters)")
+    .max(3000),
+});
+
+function generateReferenceId(): string {
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  const num = 10000 + ((bytes[0] ?? 0) % 90000);
+  return `#3OS-${num}`;
+}
+
+/**
+ * Validates and accepts a public Contact Us / demo request inquiry.
+ * Automatically routes the enquiry destination for Roko CRM when `CONTACT_WEBHOOK_URL` is configured.
+ */
+export const submitContactInquiry = createServerFn({ method: "POST" })
+  .inputValidator(contactInquirySchema)
+  .handler(async ({ data }) => {
+    const referenceId = generateReferenceId();
+    const submittedAt = new Date().toISOString();
+    const resolvedEnquiryType: EnquiryType =
+      data.enquiryType ??
+      (data.topic === "demo"
+        ? "Product Demonstration"
+        : data.topic === "setup"
+          ? "Restaurant Onboarding"
+          : data.topic === "multi-venue"
+            ? "Multi-Location & Enterprise"
+            : "General Enquiry");
+    const routingDestination = ENQUIRY_ROUTING[resolvedEnquiryType];
+
+    const webhookUrl = process.env["CONTACT_WEBHOOK_URL"]?.trim();
+    if (webhookUrl) {
+      const response = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          event: "contact_inquiry",
+          referenceId,
+          submittedAt,
+          routingDestination,
+          enquiryType: resolvedEnquiryType,
+          ...data,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error("Could not forward your message right now. Please try again shortly.");
+      }
+    }
+
+    return {
+      referenceId,
+      submittedAt,
+      topic: data.topic,
+      enquiryType: resolvedEnquiryType,
+      routingDestination,
+    };
+  });

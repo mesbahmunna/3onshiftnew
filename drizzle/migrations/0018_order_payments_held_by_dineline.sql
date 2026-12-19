@@ -1,0 +1,2 @@
+ALTER TABLE public.order_payments ALTER COLUMN stripe_account_id DROP NOT NULL;
+COMMENT ON COLUMN public.order_payments.stripe_account_id IS 'Restaurant payout account the payment goes to; NULL means DineLine holds the money and passes it on.';

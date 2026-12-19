@@ -1,0 +1,216 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796617237682,
+      "tag": "0000_create_restaurant_receptionist_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796617644971,
+      "tag": "0001_add_secure_voice_test_access_and_confirmations",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796617671416,
+      "tag": "0002_allow_members_to_start_test_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796617973426,
+      "tag": "0003_restrict_auth_trigger_execution",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796620511519,
+      "tag": "0004_phone_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796620940049,
+      "tag": "0005_calls_provider_call_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796625750119,
+      "tag": "0006_create_phone_number_pool",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796709563305,
+      "tag": "0007_reservation_approval_statuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796709605737,
+      "tag": "0008_advanced_reservation_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796710622211,
+      "tag": "0009_reservation_audit_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796711231976,
+      "tag": "0010_seating_areas_on_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796718012932,
+      "tag": "0011_restaurant_payout_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796787695863,
+      "tag": "0012_admin_history_levels_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796788301724,
+      "tag": "0013_admin_overview_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796789288978,
+      "tag": "0014_platform_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796789948039,
+      "tag": "0015_notifications_and_order_texts",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796800502204,
+      "tag": "0016_subscription_billing_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796802111479,
+      "tag": "0017_order_payment_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796802393666,
+      "tag": "0018_order_payments_held_by_dineline",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796802512189,
+      "tag": "0019_order_paid_alert_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796965633256,
+      "tag": "0020_regional_plan_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796976996425,
+      "tag": "0021_restaurant_package_and_owner_password_requirements",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797067655699,
+      "tag": "0022_restrict_direct_pricing_record_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797491666475,
+      "tag": "0023_team_email_hook",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797496227618,
+      "tag": "0024_restaurant_agent_prompt",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797575359225,
+      "tag": "0025_restaurant_call_quality",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797577387309,
+      "tag": "0026_call_quality_live_test_choice",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797655210936,
+      "tag": "0027_call_recordings",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797655588626,
+      "tag": "0028_call_recordings_tighten_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797658107144,
+      "tag": "0029_shared_ai_instructions",
+      "breakpoints": true
+    }
+  ]
+}

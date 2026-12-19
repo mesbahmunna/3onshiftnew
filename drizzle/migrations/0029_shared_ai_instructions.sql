@@ -1,0 +1,3 @@
+ALTER TABLE public.platform_settings ADD COLUMN shared_ai_instructions text NOT NULL DEFAULT '' CHECK (char_length(shared_ai_instructions) <= 6000);
+COMMENT ON COLUMN public.platform_settings.shared_ai_instructions IS 'Shared assistant guidance for all restaurants; saved only by full-admin server functions and read server-side for calls and chat. Built-in safety and restaurant facts take priority.';
+GRANT ALL ON public.platform_settings TO service_role;

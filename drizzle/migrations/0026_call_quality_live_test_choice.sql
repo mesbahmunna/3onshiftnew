@@ -1,0 +1,2 @@
+ALTER TABLE public.restaurants DROP CONSTRAINT restaurants_call_quality_check;
+ALTER TABLE public.restaurants ADD CONSTRAINT restaurants_call_quality_check CHECK (call_quality = ANY (ARRAY['premium'::text, 'economy'::text, 'live'::text]));

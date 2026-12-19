@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/cron/call-recording-cleanup",
+      "schedule": "0 17 * * *"
+    }
+  ]
+}

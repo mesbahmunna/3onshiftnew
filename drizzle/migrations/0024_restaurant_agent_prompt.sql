@@ -1,0 +1,1 @@
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS agent_prompt text NOT NULL DEFAULT '' CHECK (char_length(agent_prompt) <= 6000);
