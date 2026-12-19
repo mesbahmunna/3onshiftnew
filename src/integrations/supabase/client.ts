@@ -46,11 +46,55 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
 }
 
 
+let _runtimeConfig: { url?: string; publishableKey?: string } | undefined;
+
+export function setRuntimeSupabaseConfig(config: { url?: string; publishableKey?: string }) {
+  if (config.url && config.publishableKey) {
+    _runtimeConfig = { url: config.url, publishableKey: config.publishableKey };
+    if (typeof globalThis !== 'undefined') {
+      (globalThis as { __SUPABASE_CONFIG__?: { url: string; publishableKey: string } }).__SUPABASE_CONFIG__ = {
+        url: config.url,
+        publishableKey: config.publishableKey,
+      };
+    }
+  }
+}
+
+export function hasSupabaseClientConfig(): boolean {
+  const globalConfig =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as { __SUPABASE_CONFIG__?: { url?: string; publishableKey?: string } }).__SUPABASE_CONFIG__
+      : undefined;
+  const url =
+    import.meta.env['VITE_SUPABASE_URL'] ||
+    (typeof process !== 'undefined' ? process.env['SUPABASE_URL'] : undefined) ||
+    _runtimeConfig?.url ||
+    globalConfig?.url;
+  const key =
+    import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] ||
+    (typeof process !== 'undefined' ? process.env['SUPABASE_PUBLISHABLE_KEY'] : undefined) ||
+    _runtimeConfig?.publishableKey ||
+    globalConfig?.publishableKey;
+  return Boolean(url && key);
+}
+
 function createSupabaseClient() {
-  // Use import.meta.env for client-side (Vite build-time replacement)
-  // Fall back to process.env for SSR (server-side rendering)
-  const SUPABASE_URL = import.meta.env['VITE_SUPABASE_URL'] || process.env['SUPABASE_URL'];
-  const SUPABASE_PUBLISHABLE_KEY = import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] || process.env['SUPABASE_PUBLISHABLE_KEY'];
+  // Use import.meta.env for client-side (Vite build-time replacement),
+  // fall back to process.env for SSR, and runtime SSR-injected config if VITE_* wasn't set at build time.
+  const globalConfig =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as { __SUPABASE_CONFIG__?: { url?: string; publishableKey?: string } }).__SUPABASE_CONFIG__
+      : undefined;
+  const SUPABASE_URL =
+    import.meta.env['VITE_SUPABASE_URL'] ||
+    (typeof process !== 'undefined' ? process.env['SUPABASE_URL'] : undefined) ||
+    _runtimeConfig?.url ||
+    globalConfig?.url;
+  const SUPABASE_PUBLISHABLE_KEY =
+    import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] ||
+    (typeof process !== 'undefined' ? process.env['SUPABASE_PUBLISHABLE_KEY'] : undefined) ||
+    _runtimeConfig?.publishableKey ||
+    globalConfig?.publishableKey;
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
     const missing = [

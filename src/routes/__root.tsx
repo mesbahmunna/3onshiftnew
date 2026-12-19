@@ -13,9 +13,13 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  hasSupabaseClientConfig,
+  setRuntimeSupabaseConfig,
+  supabase,
+} from "@/integrations/supabase/client";
 import { getRegionFromPathname, type RegionalPricingOverrides } from "@/lib/regions";
-import { getPublicRegionalPlans } from "@/lib/subscriptions.functions";
+import { getPublicRootBootstrap } from "@/lib/subscriptions.functions";
 
 function NotFoundComponent() {
   return (
@@ -76,11 +80,24 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   staleTime: 60_000,
-  loader: async (): Promise<{ regionalOverrides: RegionalPricingOverrides }> => {
+  beforeLoad: async () => {
+    if (typeof window !== "undefined" && !hasSupabaseClientConfig()) {
+      try {
+        const bootstrap = await getPublicRootBootstrap();
+        setRuntimeSupabaseConfig(bootstrap.supabaseConfig);
+      } catch {
+        // Public pages still render; auth actions will report missing config if unset.
+      }
+    }
+  },
+  loader: async (): Promise<{
+    regionalOverrides: RegionalPricingOverrides;
+    supabaseConfig: { url: string; publishableKey: string };
+  }> => {
     try {
-      return { regionalOverrides: await getPublicRegionalPlans() };
+      return await getPublicRootBootstrap();
     } catch {
-      return { regionalOverrides: {} };
+      return { regionalOverrides: {}, supabaseConfig: { url: "", publishableKey: "" } };
     }
   },
   head: () => ({
@@ -135,16 +152,24 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const loaderData = Route.useLoaderData();
+  if (loaderData?.supabaseConfig?.url && loaderData?.supabaseConfig?.publishableKey) {
+    setRuntimeSupabaseConfig(loaderData.supabaseConfig);
+  }
   const router = useRouter();
 
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      if (event === "SIGNED_OUT") queryClient.setQueryData(["auth-user"], null);
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
-    });
-    return () => subscription.unsubscribe();
+    try {
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+        if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+        if (event === "SIGNED_OUT") queryClient.setQueryData(["auth-user"], null);
+        router.invalidate();
+        if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      });
+      return () => subscription.unsubscribe();
+    } catch {
+      return undefined;
+    }
   }, [queryClient, router]);
 
   return (

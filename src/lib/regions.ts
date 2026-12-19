@@ -17,8 +17,20 @@ export const PUBLIC_MARKETING_PATHS = [
   "/demo",
 ] as const;
 
+const viteSiteEnv = (import.meta as { env?: Record<string, string | undefined> }).env;
+const serverSiteUrl =
+  typeof process !== "undefined" && process.env
+    ? process.env["SITE_URL"] ||
+      process.env["APP_URL"] ||
+      (process.env["VERCEL_PROJECT_PRODUCTION_URL"]
+        ? `https://${process.env["VERCEL_PROJECT_PRODUCTION_URL"]}`
+        : undefined)
+    : undefined;
+
 export const PUBLIC_SITE_ORIGIN = (
-  (import.meta as { env?: Record<string, string | undefined> }).env?.["VITE_SITE_URL"] ??
+  viteSiteEnv?.["VITE_SITE_URL"] ||
+  viteSiteEnv?.["VITE_APP_URL"] ||
+  serverSiteUrl ||
   "https://3onshift.com"
 ).replace(/\/+$/, "");
 

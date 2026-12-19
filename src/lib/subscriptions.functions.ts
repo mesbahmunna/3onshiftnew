@@ -38,6 +38,28 @@ export const getPublicRegionalPlans = createServerFn({ method: "GET" }).handler(
   return overrides;
 });
 
+/** Public root bootstrap data: pricing overrides plus public Supabase connection info for browser hydration. */
+export const getPublicRootBootstrap = createServerFn({ method: "GET" }).handler(async () => {
+  let regionalOverrides: Awaited<ReturnType<typeof getPublicRegionalPlans>> = {};
+  try {
+    const { readRegionalPricingOverrides } = await import("@/lib/regional-pricing.server");
+    const { overrides } = await readRegionalPricingOverrides(buildPaymentsEnv() ?? "live");
+    regionalOverrides = overrides;
+  } catch {
+    regionalOverrides = {};
+  }
+  return {
+    regionalOverrides,
+    supabaseConfig: {
+      url: process.env["VITE_SUPABASE_URL"] || process.env["SUPABASE_URL"] || "",
+      publishableKey:
+        process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
+        process.env["SUPABASE_PUBLISHABLE_KEY"] ||
+        "",
+    },
+  };
+});
+
 const RETIRED_BILLING_MESSAGE =
   "Subscriptions are managed externally. Please contact us if you need to change your package.";
 
