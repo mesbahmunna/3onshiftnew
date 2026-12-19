@@ -115,7 +115,7 @@ async function markPaid(payment: { id: string; order_id: string; restaurant_id: 
   const { sendPaymentConfirmationText } = await import("@/lib/order-text.server");
   await sendPaymentConfirmationText(payment.order_id, payment.amount_cents);
   const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
-  void emitGhlEvent(payment.restaurant_id, "order.paid", {
+  await emitGhlEvent(payment.restaurant_id, "order.paid", {
     order_id: payment.order_id,
     payment_id: payment.id,
     amount_cents: payment.amount_cents,
@@ -258,7 +258,7 @@ export async function handleOrderPaymentEvent(event: VerifiedStripeEvent, env: S
       await supabaseAdmin.from("order_payments").update({ status: "refunded" }).eq("id", payment.id);
       await supabaseAdmin.from("orders").update({ payment_status: "refunded" }).eq("id", payment.order_id);
       const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
-      void emitGhlEvent(payment.restaurant_id, "order.refunded", {
+      await emitGhlEvent(payment.restaurant_id, "order.refunded", {
         order_id: payment.order_id,
         payment_id: payment.id,
         amount_cents: payment.amount_cents,

@@ -265,8 +265,10 @@ function WidgetGhlHosted({
   accentText: string;
 }) {
   const [loaded, setLoaded] = useState(false);
+  const [scriptError, setScriptError] = useState(false);
 
   useEffect(() => {
+    setScriptError(false);
     const existing = document.querySelector<HTMLScriptElement>(
       `script[data-widget-id="${ghlWidget.widgetId}"]`,
     );
@@ -280,6 +282,7 @@ function WidgetGhlHosted({
     script.setAttribute("data-resources-url", deriveGhlResourcesUrl(ghlWidget.scriptUrl));
     script.setAttribute("data-widget-id", ghlWidget.widgetId);
     script.onload = () => setLoaded(true);
+    script.onerror = () => setScriptError(true);
     document.body.appendChild(script);
     return () => {
       script.remove();
@@ -293,7 +296,13 @@ function WidgetGhlHosted({
         leadConnector?: { chatWidget?: { openWidget?: () => void } };
       }
     ).leadConnector;
-    lc?.chatWidget?.openWidget?.();
+    if (lc?.chatWidget?.openWidget) {
+      lc.chatWidget.openWidget();
+      return;
+    }
+    const host = document.querySelector("chat-widget");
+    const launcher = host?.shadowRoot?.querySelector<HTMLElement>("button");
+    launcher?.click();
   }
 
   return (
@@ -307,17 +316,20 @@ function WidgetGhlHosted({
       <div className="max-w-sm space-y-1.5">
         <h2 className="text-base font-semibold text-foreground">{info.name} AI Assistant</h2>
         <p className="text-sm text-muted-foreground">
-          {loaded
-            ? "Use the chat & voice bubble in the bottom-right corner to ask about the menu, place a pickup or delivery order, or book a table."
-            : "Loading live Web Chat & Voice assistant…"}
+          {scriptError
+            ? "Could not load the GoHighLevel Chat & Voice Widget. Check the widget ID or try again."
+            : loaded
+              ? "Use the chat & voice bubble in the bottom-right corner to ask about the menu, place a pickup or delivery order, or book a table."
+              : "Loading live Web Chat & Voice assistant…"}
         </p>
       </div>
       <Button
         type="button"
+        disabled={!loaded || scriptError}
         onClick={openGhlWidget}
         style={{ backgroundColor: accentColor, color: accentText }}
       >
-        Open Chat &amp; Voice Assistant
+        {loaded ? "Open Chat & Voice Assistant" : "Loading assistant…"}
       </Button>
     </div>
   );

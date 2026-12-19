@@ -83,7 +83,7 @@ export async function emitGhlEvent(
       method: "POST",
       headers,
       body,
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(4000),
     });
 
     if (!response.ok) {

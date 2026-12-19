@@ -202,48 +202,50 @@ function WebsiteIntegrationPage() {
             </span>
           </div>
 
-          <div className="space-y-4 rounded-2xl border bg-muted/30 p-4">
-            <ColorSwatchPicker label="Button colour" value={safeColor} onChange={setColor} />
+          {!ghlEmbedCode && (
+            <div className="space-y-4 rounded-2xl border bg-muted/30 p-4">
+              <ColorSwatchPicker label="Button colour" value={safeColor} onChange={setColor} />
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label>Button icon</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {WIDGET_ICONS.map((opt) => {
-                    const IconComp = ICON_COMPONENTS[opt.id];
-                    const active = icon === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setIcon(opt.id)}
-                        aria-label={opt.label}
-                        title={opt.label}
-                        className={`flex size-10 items-center justify-center rounded-xl border transition-colors ${
-                          active
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "bg-background text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        <IconComp className="size-4" />
-                      </button>
-                    );
-                  })}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Button icon</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WIDGET_ICONS.map((opt) => {
+                      const IconComp = ICON_COMPONENTS[opt.id];
+                      const active = icon === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setIcon(opt.id)}
+                          aria-label={opt.label}
+                          title={opt.label}
+                          className={`flex size-10 items-center justify-center rounded-xl border transition-colors ${
+                            active
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "bg-background text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <IconComp className="size-4" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="widget-button-label">Button label (blank = icon only)</Label>
+                  <Input
+                    id="widget-button-label"
+                    maxLength={28}
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    placeholder="Ask AI"
+                  />
                 </div>
               </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="widget-button-label">Button label (blank = icon only)</Label>
-                <Input
-                  id="widget-button-label"
-                  maxLength={28}
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder="Ask AI"
-                />
-              </div>
             </div>
-          </div>
+          )}
 
           <div className="space-y-2">
             {ghlEmbedCode && (

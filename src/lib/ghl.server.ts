@@ -1,8 +1,16 @@
-import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { resolveGhlOrderItems } from "@/lib/ghl-menu-match";
 import { emitGhlEvent } from "@/lib/ghl-outbound.server";
+import {
+  ghlAvailabilitySchema,
+  ghlCallLogSchema,
+  ghlCallbackSchema,
+  ghlOrderSchema,
+  ghlReservationSchema,
+  hasExplicitGhlChannel,
+  type GhlChannel,
+} from "@/lib/ghl-schemas";
 import {
   DEFAULT_GHL_WIDGET_SCRIPT_URL,
   isValidGhlWidgetId,
@@ -21,7 +29,6 @@ import {
 import { issueBookingToken } from "@/lib/reservation-management.server";
 import { validateAdvancedBooking } from "@/lib/reservation-rules";
 import { advanceBookingCutoffMs, getOverlapWindowBounds } from "@/lib/restaurant-rules";
-import { orderTimestampSchema } from "@/lib/voice-tools";
 import { computeAvailableSlots } from "@/lib/widget-booking";
 import { buildOrderSnapshots } from "@/lib/widget-order";
 
@@ -212,22 +219,8 @@ export async function getGhlContextPayload(restaurant: Restaurant) {
   };
 }
 
-const availabilitySchema = z.discriminatedUnion("mode", [
-  z.object({
-    mode: z.literal("order"),
-    order_type: z.enum(["pickup", "delivery"]),
-    requested_at: orderTimestampSchema.nullable().default(null),
-  }),
-  z.object({
-    mode: z.literal("reservation"),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    party_size: z.coerce.number().int().min(1).max(100).default(2),
-    seating_area_id: z.string().uuid().optional(),
-  }),
-]);
-
 export async function runGhlAvailabilityCheck(restaurant: Restaurant, rawBody: unknown) {
-  const parsed = availabilitySchema.parse(rawBody);
+  const parsed = ghlAvailabilitySchema.parse(rawBody);
   const { data: openingHours, error: hrsErr } = await supabaseAdmin
     .from("opening_hours")
     .select("*")
@@ -330,9 +323,6 @@ export async function runGhlAvailabilityCheck(restaurant: Restaurant, rawBody: u
   };
 }
 
-const ghlChannelSchema = z.enum(["phone", "web_call", "web_chat"]).default("phone");
-type GhlChannel = z.infer<typeof ghlChannelSchema>;
-
 function ghlChannelCallFields(channel: GhlChannel = "phone") {
   if (channel === "web_call") {
     return { access_source: "browser" as const, purpose: "ghl_web_call" as const };
@@ -382,33 +372,6 @@ export async function getPublicGhlWebWidget(
   if (!restaurant?.id) return null;
   return getPublicGhlWebWidgetByRestaurantId(restaurant.id);
 }
-
-const ghlOrderSchema = z.object({
-  order_type: z.enum(["pickup", "delivery"]),
-  customer_name: z.string().trim().min(1).max(120),
-  customer_phone: z.string().trim().min(6).max(30),
-  requested_at: orderTimestampSchema.nullable().optional(),
-  delivery_address: z.string().trim().max(300).optional(),
-  delivery_suburb: z.string().trim().max(120).optional(),
-  delivery_postcode: z.string().trim().max(10).optional(),
-  notes: z.string().trim().max(1000).optional(),
-  call_id: z.string().trim().max(120).optional(),
-  caller_phone: z.string().trim().max(30).optional(),
-  channel: ghlChannelSchema,
-  items: z
-    .array(
-      z.object({
-        menu_item_id: z.string().uuid().optional(),
-        item_name: z.string().trim().min(1).max(200).optional(),
-        quantity: z.coerce.number().int().min(1).max(50).default(1),
-        option_ids: z.array(z.string().uuid()).optional(),
-        option_names: z.array(z.string().trim().min(1).max(200)).optional(),
-        notes: z.string().trim().max(500).optional(),
-      }),
-    )
-    .min(1)
-    .max(50),
-});
 
 async function ensureGhlCallRow(input: {
   restaurantId: string;
@@ -579,20 +542,24 @@ export async function createGhlOrder(
   }
 
   let payment: { url: string; expiresAt: string } | null = null;
+  let smsSent = false;
   if (integration.send_twilio_sms) {
     const { sendOrderConfirmationText } = await import("@/lib/order-text.server");
-    await sendOrderConfirmationText(order.id);
-  } else {
+    const smsOutcome = await sendOrderConfirmationText(order.id);
+    smsSent = smsOutcome.status === "sent";
+  }
+  if (!smsSent) {
     payment = await createOrderPaymentLink(order);
     if (payment) {
       await markPaymentLinkSent(order.id, payment.expiresAt);
     }
   }
 
-  void emitGhlEvent(restaurant.id, "order.created", {
+  await emitGhlEvent(restaurant.id, "order.created", {
     order_id: order.id,
     order_number: order.order_number,
     order_type: order.order_type,
+    channel: parsed.channel,
     status: order.status,
     payment_status: payment ? "link_sent" : order.payment_status,
     payment_url: payment?.url ?? null,
@@ -610,6 +577,7 @@ export async function createGhlOrder(
     order_id: order.id,
     order_number: order.order_number,
     order_type: order.order_type,
+    channel: parsed.channel,
     status: order.status,
     customer_name: order.customer_name,
     customer_phone: order.customer_phone,
@@ -628,20 +596,6 @@ export async function createGhlOrder(
     })),
   };
 }
-
-const ghlReservationSchema = z.object({
-  customer_name: z.string().trim().min(1).max(120),
-  customer_phone: z.string().trim().min(6).max(30),
-  reservation_start: z.string().datetime({ offset: true }),
-  party_size: z.coerce.number().int().min(1).max(100),
-  customer_email: z.string().trim().email().max(200).or(z.literal("")).optional(),
-  custom_answer: z.string().trim().max(1000).optional(),
-  seating_area_id: z.string().uuid().nullable().optional(),
-  notes: z.string().trim().max(1000).optional(),
-  call_id: z.string().trim().max(120).optional(),
-  caller_phone: z.string().trim().max(30).optional(),
-  channel: ghlChannelSchema,
-});
 
 export async function createGhlReservation(restaurant: Restaurant, rawBody: unknown) {
   const parsed = ghlReservationSchema.parse(rawBody);
@@ -781,9 +735,10 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
     ? `${PHONE_PUBLIC_ORIGIN}/booking-manage?token=${encodeURIComponent(token)}`
     : null;
 
-  void emitGhlEvent(restaurant.id, "reservation.created", {
+  await emitGhlEvent(restaurant.id, "reservation.created", {
     reservation_id: reservation.id,
     reservation_number: reservation.reservation_number,
+    channel: parsed.channel,
     status: reservation.status,
     customer_name: reservation.customer_name,
     customer_phone: reservation.customer_phone,
@@ -797,21 +752,13 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
     ok: true,
     reservation_id: reservation.id,
     reservation_number: reservation.reservation_number,
+    channel: parsed.channel,
     status: reservation.status,
     reservation_start: reservation.reservation_start,
     party_size: reservation.party_size,
     manage_url: manageUrl,
   };
 }
-
-const ghlCallbackSchema = z.object({
-  customer_name: z.string().trim().max(120).optional(),
-  customer_phone: z.string().trim().min(6).max(30),
-  reason: z.string().trim().min(2).max(1000),
-  call_id: z.string().trim().max(120).optional(),
-  caller_phone: z.string().trim().max(30).optional(),
-  channel: ghlChannelSchema,
-});
 
 export async function createGhlCallback(restaurant: Restaurant, rawBody: unknown) {
   const parsed = ghlCallbackSchema.parse(rawBody);
@@ -846,37 +793,12 @@ export async function createGhlCallback(restaurant: Restaurant, rawBody: unknown
   return { ok: true, callback_id: cb.id };
 }
 
-const ghlCallLogSchema = z.object({
-  call_id: z.string().trim().max(120).optional(),
-  customer_phone: z.string().trim().max(30).optional(),
-  transcript: z.string().max(50_000).optional(),
-  summary: z.string().max(4000).optional(),
-  outcome: z.enum(["completed", "transferred", "missed", "failed"]).default("completed"),
-  usage_seconds: z.coerce.number().int().min(0).max(86400).optional(),
-  started_at: z.string().datetime({ offset: true }).optional(),
-  ended_at: z.string().datetime({ offset: true }).optional(),
-  channel: ghlChannelSchema,
-});
-
 export async function recordGhlCallLog(restaurant: Restaurant, rawBody: unknown) {
   const parsed = ghlCallLogSchema.parse(rawBody);
   const providerId = parsed.call_id?.trim() || null;
   const callFields = ghlChannelCallFields(parsed.channel);
-
-  const patch = {
-    restaurant_id: restaurant.id,
-    direction: "inbound",
-    access_source: callFields.access_source,
-    purpose: callFields.purpose,
-    provider_call_id: providerId,
-    customer_phone: parsed.customer_phone?.trim() || null,
-    transcript: parsed.transcript ?? "",
-    summary: parsed.summary ?? "",
-    outcome: parsed.outcome,
-    usage_seconds: parsed.usage_seconds ?? 0,
-    ...(parsed.started_at ? { started_at: parsed.started_at } : {}),
-    ended_at: parsed.ended_at ?? new Date().toISOString(),
-  };
+  const explicitChannel = hasExplicitGhlChannel(rawBody);
+  const customerPhone = parsed.customer_phone?.trim() || null;
 
   if (providerId) {
     const { data: existing } = await supabaseAdmin
@@ -886,15 +808,42 @@ export async function recordGhlCallLog(restaurant: Restaurant, rawBody: unknown)
       .eq("provider_call_id", providerId)
       .maybeSingle();
     if (existing?.id) {
-      const { error } = await supabaseAdmin.from("calls").update(patch).eq("id", existing.id);
+      const updatePatch = {
+        ...(explicitChannel
+          ? { access_source: callFields.access_source, purpose: callFields.purpose }
+          : {}),
+        ...(customerPhone ? { customer_phone: customerPhone } : {}),
+        transcript: parsed.transcript ?? "",
+        summary: parsed.summary ?? "",
+        outcome: parsed.outcome,
+        usage_seconds: parsed.usage_seconds ?? 0,
+        ...(parsed.started_at ? { started_at: parsed.started_at } : {}),
+        ended_at: parsed.ended_at ?? new Date().toISOString(),
+      };
+      const { error } = await supabaseAdmin.from("calls").update(updatePatch).eq("id", existing.id);
       if (error) throw new Error(error.message);
       return { ok: true, call_id: existing.id, updated: true };
     }
   }
 
+  const insertPatch = {
+    restaurant_id: restaurant.id,
+    direction: "inbound",
+    access_source: callFields.access_source,
+    purpose: callFields.purpose,
+    provider_call_id: providerId,
+    customer_phone: customerPhone,
+    transcript: parsed.transcript ?? "",
+    summary: parsed.summary ?? "",
+    outcome: parsed.outcome,
+    usage_seconds: parsed.usage_seconds ?? 0,
+    ...(parsed.started_at ? { started_at: parsed.started_at } : {}),
+    ended_at: parsed.ended_at ?? new Date().toISOString(),
+  };
+
   const { data: created, error } = await supabaseAdmin
     .from("calls")
-    .insert(patch)
+    .insert(insertPatch)
     .select("id")
     .single();
   if (error || !created) throw new Error(error?.message ?? "Could not save call log");

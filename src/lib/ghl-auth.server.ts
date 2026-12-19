@@ -95,15 +95,14 @@ export async function authenticateGhlRequest(
     };
   }
 
-  // Record last inbound heartbeat without blocking the live voice call.
-  void supabaseAdmin
-    .from("restaurant_ghl_integrations")
-    .update({ last_inbound_at: new Date().toISOString() })
-    .eq("restaurant_id", restaurant.id)
-    .then(
-      () => undefined,
-      () => undefined,
-    );
+  try {
+    await supabaseAdmin
+      .from("restaurant_ghl_integrations")
+      .update({ last_inbound_at: new Date().toISOString() })
+      .eq("restaurant_id", restaurant.id);
+  } catch {
+    // Non-fatal: heartbeat failure must never reject an inbound voice call or order.
+  }
 
   return { ok: true, context: { restaurant, integration } };
 }
