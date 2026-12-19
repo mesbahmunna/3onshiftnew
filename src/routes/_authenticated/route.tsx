@@ -11,6 +11,13 @@ import {
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const session = sessionData.session;
+    const sessionFresh =
+      Boolean(session?.user) &&
+      (!session?.expires_at || session.expires_at * 1000 > Date.now() + 5000);
+    if (sessionFresh) return;
+
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) throw redirect({ to: "/auth", search: { mode: "sign-in" } });
   },
@@ -29,6 +36,10 @@ function PasswordRequirementGuard({ children }: { children: ReactNode }) {
 }
 
 function AuthenticatedLayout() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  if (pathname.startsWith("/platform")) {
+    return <Outlet />;
+  }
   return (
     <RestaurantProvider>
       <PasswordRequirementGuard>

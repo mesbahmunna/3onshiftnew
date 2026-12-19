@@ -163,6 +163,8 @@ function RootComponent() {
       const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
         if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
         if (event === "SIGNED_OUT") queryClient.setQueryData(["auth-user"], null);
+        // Avoid aborting an active login transition initiated by /auth.
+        if (event === "SIGNED_IN" && window.location.pathname === "/auth") return;
         router.invalidate();
         if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
       });

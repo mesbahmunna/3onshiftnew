@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, LoaderCircle, Store } from "lucide-react";
 import { toast } from "sonner";
 import { Brand } from "@/components/brand";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { getIsPlatformAdmin } from "@/lib/admin.functions";
+import { getAdminAccess } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: () => ({
@@ -33,21 +33,25 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const navigatingRef = useRef(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
   const userQuery = useQuery({
     queryKey: ["auth-user"],
-    queryFn: async () => (await supabase.auth.getUser()).data.user,
+    queryFn: async () => (await supabase.auth.getSession()).data.session?.user ?? null,
   });
 
   useEffect(() => {
-    if (!userQuery.data) return;
+    if (!userQuery.data || navigatingRef.current) return;
     let active = true;
-    void getIsPlatformAdmin()
-      .then((isAdmin) => {
-        if (active) void navigate({ to: isAdmin ? "/platform" : "/onboarding", replace: true });
+    navigatingRef.current = true;
+    void getAdminAccess()
+      .then((access) => {
+        queryClient.setQueryData(["admin-access"], access);
+        if (active) void navigate({ to: access.level ? "/platform" : "/onboarding", replace: true });
       })
       .catch(() => {
         if (active) void navigate({ to: "/onboarding", replace: true });
@@ -55,7 +59,7 @@ function AuthPage() {
     return () => {
       active = false;
     };
-  }, [navigate, userQuery.data]);
+  }, [navigate, queryClient, userQuery.data]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -71,12 +75,18 @@ function AuthPage() {
         });
         setForgotMode(false);
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        navigatingRef.current = true;
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        const isAdmin = await getIsPlatformAdmin().catch(() => false);
-        await navigate({ to: isAdmin ? "/platform" : "/onboarding" });
+        if (data.user) {
+          queryClient.setQueryData(["auth-user"], data.user);
+        }
+        const access = await getAdminAccess().catch(() => ({ level: null }));
+        queryClient.setQueryData(["admin-access"], access);
+        await navigate({ to: access.level ? "/platform" : "/onboarding", replace: true });
       }
     } catch (error) {
+      navigatingRef.current = false;
       toast.error(
         error instanceof Error ? error.message : "Please check your details and try again",
       );
