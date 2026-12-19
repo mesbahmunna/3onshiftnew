@@ -70,9 +70,7 @@ function KnowledgeBasePage() {
           </div>
           <div>
             <dt className="font-semibold">Address</dt>
-            <dd>
-              {[r.address_line1, r.suburb, r.state, r.postcode].filter(Boolean).join(", ")}
-            </dd>
+            <dd>{[r.address_line1, r.suburb, r.state, r.postcode].filter(Boolean).join(", ")}</dd>
           </div>
           <div>
             <dt className="font-semibold">Time zone</dt>

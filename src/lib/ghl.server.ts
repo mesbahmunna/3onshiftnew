@@ -70,14 +70,39 @@ export async function loadRestaurantKnowledgeBase(slug: string): Promise<Knowled
 
   const [hoursRes, secRes, itemRes, groupRes, optRes, areasRes, seatingRes, datesRes] =
     await Promise.all([
-      supabaseAdmin.from("opening_hours").select("*").eq("restaurant_id", restaurant.id).order("day_of_week"),
-      supabaseAdmin.from("menu_sections").select("id, name, position").eq("restaurant_id", restaurant.id).order("position"),
-      supabaseAdmin.from("menu_items").select("*").eq("restaurant_id", restaurant.id).order("position"),
+      supabaseAdmin
+        .from("opening_hours")
+        .select("*")
+        .eq("restaurant_id", restaurant.id)
+        .order("day_of_week"),
+      supabaseAdmin
+        .from("menu_sections")
+        .select("id, name, position")
+        .eq("restaurant_id", restaurant.id)
+        .order("position"),
+      supabaseAdmin
+        .from("menu_items")
+        .select("*")
+        .eq("restaurant_id", restaurant.id)
+        .order("position"),
       supabaseAdmin.from("menu_option_groups").select("*").order("position"),
       supabaseAdmin.from("menu_options").select("*").order("position"),
-      supabaseAdmin.from("delivery_areas").select("postcode, suburb").eq("restaurant_id", restaurant.id).order("postcode"),
-      supabaseAdmin.from("seating_areas").select("id, name, capacity").eq("restaurant_id", restaurant.id).eq("active", true).order("name"),
-      supabaseAdmin.from("reservation_special_dates").select("date, is_closed, open_time, close_time").eq("restaurant_id", restaurant.id).order("date"),
+      supabaseAdmin
+        .from("delivery_areas")
+        .select("postcode, suburb")
+        .eq("restaurant_id", restaurant.id)
+        .order("postcode"),
+      supabaseAdmin
+        .from("seating_areas")
+        .select("id, name, capacity")
+        .eq("restaurant_id", restaurant.id)
+        .eq("active", true)
+        .order("name"),
+      supabaseAdmin
+        .from("reservation_special_dates")
+        .select("date, is_closed, open_time, close_time")
+        .eq("restaurant_id", restaurant.id)
+        .order("date"),
     ]);
 
   const items = itemRes.data ?? [];
@@ -87,7 +112,12 @@ export async function loadRestaurantKnowledgeBase(slug: string): Promise<Knowled
   const options = (optRes.data ?? []).filter((o) => groupIdSet.has(o.option_group_id));
 
   const sectionsList = secRes.data ?? [];
-  const bySection = new Map(sectionsList.map((s) => [s.id, { id: s.id, name: s.name, items: [] as KnowledgeBaseData["sections"][number]["items"] }]));
+  const bySection = new Map(
+    sectionsList.map((s) => [
+      s.id,
+      { id: s.id, name: s.name, items: [] as KnowledgeBaseData["sections"][number]["items"] },
+    ]),
+  );
   const uncategorized: KnowledgeBaseData["sections"][number]["items"] = [];
 
   for (const item of items) {
@@ -207,17 +237,33 @@ export async function runGhlAvailabilityCheck(restaurant: Restaurant, rawBody: u
   }
 
   if (!restaurant.reservations_enabled) {
-    return { ok: true, mode: "reservation" as const, available: false, slots: [], reason: "Table reservations are not enabled." };
+    return {
+      ok: true,
+      mode: "reservation" as const,
+      available: false,
+      slots: [],
+      reason: "Table reservations are not enabled.",
+    };
   }
 
   const [{ data: specialDates }, { data: seatingAreas }] = await Promise.all([
     supabaseAdmin.from("reservation_special_dates").select("*").eq("restaurant_id", restaurant.id),
-    supabaseAdmin.from("seating_areas").select("id, name, capacity").eq("restaurant_id", restaurant.id).eq("active", true),
+    supabaseAdmin
+      .from("seating_areas")
+      .select("id, name, capacity")
+      .eq("restaurant_id", restaurant.id)
+      .eq("active", true),
   ]);
 
   const special = (specialDates ?? []).find((d) => d.date === parsed.date);
   if (special?.is_closed) {
-    return { ok: true, mode: "reservation" as const, available: false, slots: [], reason: "The restaurant is closed on that date." };
+    return {
+      ok: true,
+      mode: "reservation" as const,
+      available: false,
+      slots: [],
+      reason: "The restaurant is closed on that date.",
+    };
   }
 
   const dayStart = new Date(`${parsed.date}T00:00:00.000Z`);
@@ -245,9 +291,17 @@ export async function runGhlAvailabilityCheck(restaurant: Restaurant, rawBody: u
   const { data: existing, error: resErr } = await capQuery;
   if (resErr) throw new Error(resErr.message);
 
-  const effectiveHours = special && !special.is_closed && special.open_time && special.close_time
-    ? (openingHours ?? []).map((h) => ({ ...h, is_closed: false, open_time: special.open_time, close_time: special.close_time, second_open_time: null, second_close_time: null }))
-    : (openingHours ?? []);
+  const effectiveHours =
+    special && !special.is_closed && special.open_time && special.close_time
+      ? (openingHours ?? []).map((h) => ({
+          ...h,
+          is_closed: false,
+          open_time: special.open_time,
+          close_time: special.close_time,
+          second_open_time: null,
+          second_close_time: null,
+        }))
+      : (openingHours ?? []);
 
   const slots = computeAvailableSlots({
     date: parsed.date,
@@ -389,7 +443,9 @@ export async function createGhlOrder(
     const addr = parsed.delivery_address?.trim() ?? "";
     const postcode = parsed.delivery_postcode?.trim() ?? "";
     if (!addr || !/^\d{4}$/.test(postcode)) {
-      throw new Error("A street address and 4-digit Australian postcode are required for delivery.");
+      throw new Error(
+        "A street address and 4-digit Australian postcode are required for delivery.",
+      );
     }
     const { data: area } = await supabaseAdmin
       .from("delivery_areas")
@@ -428,7 +484,7 @@ export async function createGhlOrder(
       customer_phone: details.phone,
       delivery_address: parsed.order_type === "delivery" ? parsed.delivery_address!.trim() : null,
       delivery_suburb:
-        parsed.order_type === "delivery" ? (parsed.delivery_suburb?.trim() || null) : null,
+        parsed.order_type === "delivery" ? parsed.delivery_suburb?.trim() || null : null,
       delivery_postcode: parsed.order_type === "delivery" ? parsed.delivery_postcode!.trim() : null,
       requested_at: resolvedRequestedAt,
       notes: parsed.notes?.trim() ?? "",
@@ -525,7 +581,11 @@ const ghlReservationSchema = z.object({
 export async function createGhlReservation(restaurant: Restaurant, rawBody: unknown) {
   const parsed = ghlReservationSchema.parse(rawBody);
   if (restaurant.ai_paused) throw new Error("The restaurant's AI assistant is currently paused.");
-  if (!restaurant.reservations_enabled) {
+  const { checkServiceAccess } = await import("@/lib/subscriptions.server");
+  if (
+    !restaurant.reservations_enabled ||
+    !(await checkServiceAccess(restaurant.id, "reservations")).allowed
+  ) {
     throw new Error("Table reservations are not enabled for this restaurant.");
   }
 
@@ -537,11 +597,23 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
   });
   if (!details.ok) throw new Error(details.error);
 
+  const customerEmail = parsed.customer_email?.trim() ?? "";
+  const customAnswer = parsed.custom_answer?.trim() ?? "";
+  if (restaurant.reservation_guest_email_required && !customerEmail) {
+    throw new Error("A guest email address is required for reservations.");
+  }
+  if (restaurant.reservation_question_required && !customAnswer) {
+    throw new Error(`Please answer: ${restaurant.reservation_custom_question}`);
+  }
+
   const start = new Date(parsed.reservation_start);
   if (Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) {
     throw new Error("Choose a future reservation date and time.");
   }
-  if (start.getTime() > advanceBookingCutoffMs(restaurant.timezone, restaurant.reservation_advance_days)) {
+  if (
+    start.getTime() >
+    advanceBookingCutoffMs(restaurant.timezone, restaurant.reservation_advance_days)
+  ) {
     throw new Error(`Bookings open up to ${restaurant.reservation_advance_days} days ahead.`);
   }
 
@@ -566,6 +638,35 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
     start.toISOString(),
     restaurant.reservation_slot_minutes,
   );
+  const effectiveSeatingAreaId = restaurant.reservation_seating_enabled
+    ? (parsed.seating_area_id ?? null)
+    : null;
+  if (effectiveSeatingAreaId) {
+    const { data: area, error: areaErr } = await supabaseAdmin
+      .from("seating_areas")
+      .select("capacity")
+      .eq("restaurant_id", restaurant.id)
+      .eq("id", effectiveSeatingAreaId)
+      .eq("active", true)
+      .maybeSingle();
+    if (areaErr) throw new Error(areaErr.message);
+    if (!area) throw new Error("That seating area is unavailable.");
+    const { data: seated, error: seatedErr } = await supabaseAdmin
+      .from("reservations")
+      .select("party_size")
+      .eq("restaurant_id", restaurant.id)
+      .eq("seating_area_id", effectiveSeatingAreaId)
+      .in("status", ["pending", "confirmed", "arrived"])
+      .gt("reservation_start", windowStart)
+      .lt("reservation_start", slotEnd);
+    if (seatedErr) throw new Error(seatedErr.message);
+    if (
+      (seated ?? []).reduce((sum, r) => sum + r.party_size, 0) + parsed.party_size >
+      area.capacity
+    ) {
+      throw new Error("That seating area does not have enough capacity.");
+    }
+  }
   const { data: existing, error: capErr } = await supabaseAdmin
     .from("reservations")
     .select("party_size")
@@ -593,11 +694,9 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
       call_id: callId,
       customer_name: details.name,
       customer_phone: details.phone,
-      customer_email: parsed.customer_email?.trim() ?? "",
-      custom_answer: parsed.custom_answer?.trim() ?? "",
-      seating_area_id: restaurant.reservation_seating_enabled
-        ? (parsed.seating_area_id ?? null)
-        : null,
+      customer_email: customerEmail,
+      custom_answer: customAnswer,
+      seating_area_id: effectiveSeatingAreaId,
       reservation_start: start.toISOString(),
       party_size: parsed.party_size,
       notes: parsed.notes?.trim() ?? "",
@@ -612,7 +711,9 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
   const token = restaurant.reservation_self_service_enabled
     ? await issueBookingToken(reservation.id, reservation.reservation_start)
     : undefined;
-  const manageUrl = token ? `${PHONE_PUBLIC_ORIGIN}/booking-manage?token=${encodeURIComponent(token)}` : null;
+  const manageUrl = token
+    ? `${PHONE_PUBLIC_ORIGIN}/booking-manage?token=${encodeURIComponent(token)}`
+    : null;
 
   void emitGhlEvent(restaurant.id, "reservation.created", {
     reservation_id: reservation.id,

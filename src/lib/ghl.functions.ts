@@ -1,11 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const restaurantInput = z.object({ restaurantId: z.string().uuid() });
 
 async function requireOwnerOrAdmin(
-  context: { supabase: any; userId: string },
+  context: { supabase: SupabaseClient<Database>; userId: string },
   restaurantId: string,
 ): Promise<{ isAdmin: boolean }> {
   const { readAdminLevel } = await import("@/lib/admin-audit.server");
@@ -29,7 +31,11 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
     await requireOwnerOrAdmin(context, data.restaurantId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [{ data: restaurant }, { data: row }] = await Promise.all([
-      supabaseAdmin.from("restaurants").select("id, slug, name").eq("id", data.restaurantId).single(),
+      supabaseAdmin
+        .from("restaurants")
+        .select("id, slug, name")
+        .eq("id", data.restaurantId)
+        .single(),
       supabaseAdmin
         .from("restaurant_ghl_integrations")
         .select(
@@ -112,9 +118,8 @@ export const rotateGhlApiKey = createServerFn({ method: "POST" })
   .inputValidator(restaurantInput)
   .handler(async ({ data, context }) => {
     const { isAdmin } = await requireOwnerOrAdmin(context, data.restaurantId);
-    const { generateGhlApiKey, generateGhlWebhookSecret, hashGhlToken } = await import(
-      "@/lib/ghl-auth.server"
-    );
+    const { generateGhlApiKey, generateGhlWebhookSecret, hashGhlToken } =
+      await import("@/lib/ghl-auth.server");
     const { rawKey, prefix } = generateGhlApiKey();
     const keyHash = await hashGhlToken(rawKey);
 

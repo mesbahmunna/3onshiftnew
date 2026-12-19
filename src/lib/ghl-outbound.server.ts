@@ -106,7 +106,10 @@ export async function emitGhlEvent(
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       await supabaseAdmin
         .from("restaurant_ghl_integrations")
-        .update({ last_outbound_at: new Date().toISOString(), last_outbound_error: message.slice(0, 300) })
+        .update({
+          last_outbound_at: new Date().toISOString(),
+          last_outbound_error: message.slice(0, 300),
+        })
         .eq("restaurant_id", restaurantId);
     } catch {
       // Ignore secondary logging error

@@ -22,14 +22,13 @@ function normalizeLabel(value: string): string {
     .trim();
 }
 
-function matchMenuItem(
-  req: GhlRequestedItemInput,
-  menuItems: MenuItemRow[],
-): MenuItemRow {
+function matchMenuItem(req: GhlRequestedItemInput, menuItems: MenuItemRow[]): MenuItemRow {
   if (req.menu_item_id?.trim()) {
     const byId = menuItems.find((m) => m.id === req.menu_item_id!.trim());
     if (!byId) {
-      throw new Error(`Menu item ID "${req.menu_item_id}" was not found on this restaurant's menu.`);
+      throw new Error(
+        `Menu item ID "${req.menu_item_id}" was not found on this restaurant's menu.`,
+      );
     }
     return byId;
   }

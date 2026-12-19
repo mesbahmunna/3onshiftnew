@@ -49,7 +49,13 @@ export async function authenticateGhlRequest(
 ): Promise<{ ok: true; context: AuthenticatedGhlContext } | { ok: false; response: Response }> {
   const token = extractGhlBearerToken(request);
   if (!token || !token.startsWith("ghl_")) {
-    return { ok: false, response: Response.json({ ok: false, error: "Missing or invalid GHL API key" }, { status: 401 }) };
+    return {
+      ok: false,
+      response: Response.json(
+        { ok: false, error: "Missing or invalid GHL API key" },
+        { status: 401 },
+      ),
+    };
   }
 
   const keyHash = await hashGhlToken(token);
@@ -61,12 +67,18 @@ export async function authenticateGhlRequest(
     .maybeSingle();
 
   if (error || !integration) {
-    return { ok: false, response: Response.json({ ok: false, error: "Invalid GHL API key" }, { status: 401 }) };
+    return {
+      ok: false,
+      response: Response.json({ ok: false, error: "Invalid GHL API key" }, { status: 401 }),
+    };
   }
   if (!integration.enabled) {
     return {
       ok: false,
-      response: Response.json({ ok: false, error: "GHL integration is currently disabled for this restaurant" }, { status: 403 }),
+      response: Response.json(
+        { ok: false, error: "GHL integration is currently disabled for this restaurant" },
+        { status: 403 },
+      ),
     };
   }
 
@@ -77,7 +89,10 @@ export async function authenticateGhlRequest(
     .maybeSingle();
 
   if (restError || !restaurant) {
-    return { ok: false, response: Response.json({ ok: false, error: "Restaurant not found" }, { status: 404 }) };
+    return {
+      ok: false,
+      response: Response.json({ ok: false, error: "Restaurant not found" }, { status: 404 }),
+    };
   }
 
   // Record last inbound heartbeat without blocking the live voice call.
@@ -85,7 +100,10 @@ export async function authenticateGhlRequest(
     .from("restaurant_ghl_integrations")
     .update({ last_inbound_at: new Date().toISOString() })
     .eq("restaurant_id", restaurant.id)
-    .then(() => undefined, () => undefined);
+    .then(
+      () => undefined,
+      () => undefined,
+    );
 
   return { ok: true, context: { restaurant, integration } };
 }

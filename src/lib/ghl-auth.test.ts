@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  extractGhlBearerToken,
-  generateGhlApiKey,
-  hashGhlToken,
-} from "./ghl-auth.server";
+import { extractGhlBearerToken, generateGhlApiKey, hashGhlToken } from "./ghl-auth.server";
 import { isValidGhlWebhookUrl, signGhlWebhookPayload } from "./ghl-outbound.server";
 
 describe("GHL auth and webhook helpers", () => {

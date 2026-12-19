@@ -8,14 +8,34 @@ const MENU_ITEMS = [
 ];
 
 const GROUPS = [
-  { id: "grp-1", menu_item_id: "item-1", name: "Size", required: true, minimum_choices: 1, maximum_choices: 1 },
-  { id: "grp-2", menu_item_id: "item-1", name: "Extras", required: false, minimum_choices: 0, maximum_choices: 2 },
+  {
+    id: "grp-1",
+    menu_item_id: "item-1",
+    name: "Size",
+    required: true,
+    minimum_choices: 1,
+    maximum_choices: 1,
+  },
+  {
+    id: "grp-2",
+    menu_item_id: "item-1",
+    name: "Extras",
+    required: false,
+    minimum_choices: 0,
+    maximum_choices: 2,
+  },
 ];
 
 const OPTIONS = [
   { id: "opt-1", option_group_id: "grp-1", name: "Regular", price_delta_cents: 0, available: true },
   { id: "opt-2", option_group_id: "grp-1", name: "Large", price_delta_cents: 500, available: true },
-  { id: "opt-3", option_group_id: "grp-2", name: "Extra Cheese", price_delta_cents: 250, available: true },
+  {
+    id: "opt-3",
+    option_group_id: "grp-2",
+    name: "Extra Cheese",
+    price_delta_cents: 250,
+    available: true,
+  },
 ];
 
 describe("resolveGhlOrderItems", () => {

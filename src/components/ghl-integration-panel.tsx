@@ -74,7 +74,8 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
       await queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] });
       toast.success("GoHighLevel settings saved");
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not save GHL settings"),
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : "Could not save GHL settings"),
   });
 
   const rotateMutation = useMutation({
@@ -85,7 +86,8 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
       await queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] });
       toast.success("New GHL API key generated — copy it now");
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not generate API key"),
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : "Could not generate API key"),
   });
 
   const testMutation = useMutation({
@@ -192,10 +194,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             label="Create Reservation Action (POST)"
             value={`${origin}/api/public/ghl/reservation`}
           />
-          <CopyField
-            label="Callback Action (POST)"
-            value={`${origin}/api/public/ghl/callback`}
-          />
+          <CopyField label="Callback Action (POST)" value={`${origin}/api/public/ghl/callback`} />
           <CopyField
             label="Post-Call Log Webhook (POST)"
             value={`${origin}/api/public/ghl/call-log`}
