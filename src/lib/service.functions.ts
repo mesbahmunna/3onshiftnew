@@ -55,6 +55,18 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
       note: data.note ?? "",
     });
     if (eventError) throw new Error(eventError.message);
+    if (order.source !== "test") {
+      const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
+      void emitGhlEvent(data.restaurantId, "order.status_changed", {
+        order_id: order.id,
+        order_number: order.order_number,
+        status: order.status,
+        customer_name: order.customer_name,
+        customer_phone: order.customer_phone,
+        total_cents: order.total_cents,
+        note: data.note ?? "",
+      });
+    }
     return order;
   });
 
@@ -263,6 +275,18 @@ export const updateReservationStatus = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!reservation) throw new Error("This booking has already changed. Check its latest status and try again.");
+    if (reservation.source !== "test") {
+      const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
+      void emitGhlEvent(data.restaurantId, "reservation.status_changed", {
+        reservation_id: reservation.id,
+        reservation_number: reservation.reservation_number,
+        status: reservation.status,
+        customer_name: reservation.customer_name,
+        customer_phone: reservation.customer_phone,
+        reservation_start: reservation.reservation_start,
+        party_size: reservation.party_size,
+      });
+    }
     return reservation;
   });
 

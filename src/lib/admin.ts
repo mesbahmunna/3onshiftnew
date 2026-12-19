@@ -97,6 +97,8 @@ export const ADMIN_ACTION_LABELS = {
   "restaurant.package": "Changed restaurant package",
   "restaurant.call_quality": "Changed call quality",
   "restaurant.update": "Changed restaurant settings",
+  "restaurant.ghl_updated": "Updated GoHighLevel settings",
+  "restaurant.ghl_key_rotated": "Rotated GoHighLevel API key",
   "restaurant.delete": "Deleted restaurant",
   "restaurant.hours": "Changed opening hours",
   "restaurant.delivery_areas": "Changed delivery areas",

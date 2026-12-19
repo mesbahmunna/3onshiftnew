@@ -301,6 +301,17 @@ export async function createPublicWidgetBooking(input: {
 
   const managementToken = restaurant.reservation_self_service_enabled
     ? await issueBookingToken(reservation.id, reservation.reservation_start) : undefined;
+  const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
+  void emitGhlEvent(restaurant.id, "reservation.created", {
+    reservation_id: reservation.id,
+    reservation_number: reservation.reservation_number,
+    status: reservation.status,
+    customer_name: reservation.customer_name,
+    customer_phone: input.customerPhone.trim(),
+    customer_email: input.customerEmail?.trim() ?? "",
+    reservation_start: reservation.reservation_start,
+    party_size: reservation.party_size,
+  });
   return { ...reservation, managementToken };
 }
 
@@ -458,6 +469,18 @@ export async function createPublicWidgetOrder(input: {
 
   const { sendOrderConfirmationText } = await import("@/lib/order-text.server");
   await sendOrderConfirmationText(order.id);
+  const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
+  void emitGhlEvent(restaurant.id, "order.created", {
+    order_id: order.id,
+    order_number: order.order_number,
+    order_type: order.order_type,
+    status: order.status,
+    customer_name: order.customer_name,
+    customer_phone: input.customerPhone.trim(),
+    total_cents: order.total_cents,
+    requested_at: order.requested_at,
+    items,
+  });
   return order;
 }
 

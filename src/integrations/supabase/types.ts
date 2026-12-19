@@ -1466,6 +1466,60 @@ export type Database = {
           },
         ]
       }
+      restaurant_ghl_integrations: {
+        Row: {
+          api_key_hash: string | null
+          api_key_prefix: string
+          created_at: string
+          enabled: boolean
+          last_inbound_at: string | null
+          last_outbound_at: string | null
+          last_outbound_error: string | null
+          outbound_webhook_secret: string
+          outbound_webhook_url: string
+          restaurant_id: string
+          send_twilio_sms: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          api_key_hash?: string | null
+          api_key_prefix?: string
+          created_at?: string
+          enabled?: boolean
+          last_inbound_at?: string | null
+          last_outbound_at?: string | null
+          last_outbound_error?: string | null
+          outbound_webhook_secret?: string
+          outbound_webhook_url?: string
+          restaurant_id: string
+          send_twilio_sms?: boolean
+          updated_at?: string
+        }
+        Update: {
+          api_key_hash?: string | null
+          api_key_prefix?: string
+          created_at?: string
+          enabled?: boolean
+          last_inbound_at?: string | null
+          last_outbound_at?: string | null
+          last_outbound_error?: string | null
+          outbound_webhook_secret?: string
+          outbound_webhook_url?: string
+          restaurant_id?: string
+          send_twilio_sms?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "restaurant_ghl_integrations_restaurant_id_fkey"
+            columns: ["restaurant_id"]
+            isOneToOne: true
+            referencedRelation: "restaurants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       restaurant_payout_accounts: {
         Row: {
           bank_last4: string | null

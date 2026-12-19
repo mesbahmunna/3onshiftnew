@@ -7,6 +7,7 @@ import { TypedConfirmDialog } from "@/components/admin-confirm";
 import { AdminHistoryList } from "@/components/admin-history-list";
 import { AdminNotes } from "@/components/admin-notes";
 import { AdminAiTraining } from "@/components/admin-ai-training";
+import { GhlIntegrationPanel } from "@/components/ghl-integration-panel";
 import {
   AdminMenuTools,
   AdminPayoutTab,
@@ -165,6 +166,7 @@ function AdminRestaurantDetailPage() {
           <TabsTrigger value="menu">Menu ({data.menu.items.length})</TabsTrigger>
           <TabsTrigger value="reservations">Reservations</TabsTrigger>
           <TabsTrigger value="phone">Phone</TabsTrigger>
+          <TabsTrigger value="ghl">GoHighLevel</TabsTrigger>
           <TabsTrigger value="finance">Finance</TabsTrigger>
           <TabsTrigger value="team">Team ({data.team.length})</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
@@ -241,6 +243,10 @@ function AdminRestaurantDetailPage() {
             providerRecord={data.providerRecord}
             onChanged={reload}
           />
+        </TabsContent>
+
+        <TabsContent value="ghl">
+          <GhlIntegrationPanel restaurantId={r.id} />
         </TabsContent>
 
         <TabsContent value="team">

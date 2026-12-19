@@ -99,7 +99,7 @@ async function readPaymentByToken(token: string) {
   return data;
 }
 
-async function markPaid(payment: { id: string; order_id: string; amount_cents: number }, session: { id: string; payment_intent?: string | Stripe.PaymentIntent | null }) {
+async function markPaid(payment: { id: string; order_id: string; restaurant_id: string; amount_cents: number }, session: { id: string; payment_intent?: string | Stripe.PaymentIntent | null }) {
   const paidAt = new Date().toISOString();
   const intent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
   // Only the first confirmation changes anything, so the webhook and the pay page can both report it.
@@ -114,6 +114,13 @@ async function markPaid(payment: { id: string; order_id: string; amount_cents: n
   // Sent only on the first confirmation; the text itself never throws, so a failed text leaves the order paid.
   const { sendPaymentConfirmationText } = await import("@/lib/order-text.server");
   await sendPaymentConfirmationText(payment.order_id, payment.amount_cents);
+  const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
+  void emitGhlEvent(payment.restaurant_id, "order.paid", {
+    order_id: payment.order_id,
+    payment_id: payment.id,
+    amount_cents: payment.amount_cents,
+    paid_at: paidAt,
+  });
 }
 
 /** Asks Stripe about the payment page already opened for this link and records a completed payment. */
@@ -236,7 +243,7 @@ export async function handleOrderPaymentEvent(event: VerifiedStripeEvent, env: S
     if (typeof paymentId !== "string") return false;
     if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       if (!sessionIsPaid(object)) return true;
-      const { data: payment } = await supabaseAdmin.from("order_payments").select("id, order_id, amount_cents").eq("id", paymentId).eq("environment", env).maybeSingle();
+      const { data: payment } = await supabaseAdmin.from("order_payments").select("id, order_id, restaurant_id, amount_cents").eq("id", paymentId).eq("environment", env).maybeSingle();
       if (payment) await markPaid(payment, object);
     }
     return true;
@@ -244,12 +251,18 @@ export async function handleOrderPaymentEvent(event: VerifiedStripeEvent, env: S
   if (event.type === "charge.refunded") {
     const intent = typeof object?.payment_intent === "string" ? object.payment_intent : null;
     if (!intent) return false;
-    const { data: payment } = await supabaseAdmin.from("order_payments").select("id, order_id").eq("stripe_payment_intent_id", intent).eq("environment", env).maybeSingle();
+    const { data: payment } = await supabaseAdmin.from("order_payments").select("id, order_id, restaurant_id, amount_cents").eq("stripe_payment_intent_id", intent).eq("environment", env).maybeSingle();
     if (!payment) return false;
     // A part refund leaves the order paid; only a full refund changes its status.
     if (object.refunded === true) {
       await supabaseAdmin.from("order_payments").update({ status: "refunded" }).eq("id", payment.id);
       await supabaseAdmin.from("orders").update({ payment_status: "refunded" }).eq("id", payment.order_id);
+      const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
+      void emitGhlEvent(payment.restaurant_id, "order.refunded", {
+        order_id: payment.order_id,
+        payment_id: payment.id,
+        amount_cents: payment.amount_cents,
+      });
     }
     return true;
   }

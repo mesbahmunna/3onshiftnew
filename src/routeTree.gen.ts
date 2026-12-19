@@ -39,6 +39,7 @@ import { Route as AuthenticatedWorkspaceRouteRouteImport } from './routes/_authe
 import { Route as AuthenticatedChangePasswordRouteImport } from './routes/_authenticated/change-password'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedPlatformRouteRouteImport } from './routes/_authenticated/platform/route'
+import { Route as KbSlugRouteImport } from './routes/kb.$slug'
 import { Route as PayTokenRouteImport } from './routes/pay.$token'
 import { Route as ReserveSlugRouteImport } from './routes/reserve.$slug'
 import { Route as SolutionsIndexRouteImport } from './routes/solutions/index'
@@ -72,6 +73,12 @@ import { Route as AuthenticatedPlatformUsageRouteImport } from './routes/_authen
 import { Route as AuthenticatedPlatformUsersRouteImport } from './routes/_authenticated/platform/users'
 import { Route as ApiCronCallRecordingCleanupRouteImport } from './routes/api/cron/call-recording-cleanup'
 import { Route as AuthenticatedPlatformRestaurantsRestaurantIdRouteImport } from './routes/_authenticated/platform/restaurants_.$restaurantId'
+import { Route as ApiPublicGhlAvailabilityRouteImport } from './routes/api/public/ghl/availability'
+import { Route as ApiPublicGhlCallLogRouteImport } from './routes/api/public/ghl/call-log'
+import { Route as ApiPublicGhlCallbackRouteImport } from './routes/api/public/ghl/callback'
+import { Route as ApiPublicGhlContextRouteImport } from './routes/api/public/ghl/context'
+import { Route as ApiPublicGhlOrderRouteImport } from './routes/api/public/ghl/order'
+import { Route as ApiPublicGhlReservationRouteImport } from './routes/api/public/ghl/reservation'
 import { Route as ApiPublicNotificationsEmailRouteImport } from './routes/api/public/notifications/email'
 import { Route as ApiPublicPaymentsWebhookRouteImport } from './routes/api/public/payments/webhook'
 import { Route as ApiPublicPhoneAfterRouteImport } from './routes/api/public/phone/after'
@@ -239,6 +246,11 @@ const AuthenticatedPlatformRouteRoute =
     path: '/platform',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const KbSlugRoute = KbSlugRouteImport.update({
+  id: '/kb/$slug',
+  path: '/kb/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PayTokenRoute = PayTokenRouteImport.update({
   id: '/pay/$token',
   path: '/pay/$token',
@@ -431,6 +443,37 @@ const AuthenticatedPlatformRestaurantsRestaurantIdRoute =
     path: '/restaurants/$restaurantId',
     getParentRoute: () => AuthenticatedPlatformRouteRoute,
   } as any)
+const ApiPublicGhlAvailabilityRoute =
+  ApiPublicGhlAvailabilityRouteImport.update({
+    id: '/api/public/ghl/availability',
+    path: '/api/public/ghl/availability',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicGhlCallLogRoute = ApiPublicGhlCallLogRouteImport.update({
+  id: '/api/public/ghl/call-log',
+  path: '/api/public/ghl/call-log',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicGhlCallbackRoute = ApiPublicGhlCallbackRouteImport.update({
+  id: '/api/public/ghl/callback',
+  path: '/api/public/ghl/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicGhlContextRoute = ApiPublicGhlContextRouteImport.update({
+  id: '/api/public/ghl/context',
+  path: '/api/public/ghl/context',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicGhlOrderRoute = ApiPublicGhlOrderRouteImport.update({
+  id: '/api/public/ghl/order',
+  path: '/api/public/ghl/order',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicGhlReservationRoute = ApiPublicGhlReservationRouteImport.update({
+  id: '/api/public/ghl/reservation',
+  path: '/api/public/ghl/reservation',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicNotificationsEmailRoute =
   ApiPublicNotificationsEmailRouteImport.update({
     id: '/api/public/notifications/email',
@@ -541,6 +584,7 @@ export interface FileRoutesByFullPath {
   '/$country/pricing': typeof CountryPricingRoute
   '/change-password': typeof AuthenticatedChangePasswordRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/kb/$slug': typeof KbSlugRoute
   '/pay/$token': typeof PayTokenRoute
   '/reserve/$slug': typeof ReserveSlugRoute
   '/solutions/ai-phone-receptionist': typeof SolutionsAiPhoneReceptionistRoute
@@ -575,6 +619,12 @@ export interface FileRoutesByFullPath {
   '/$country/solutions/': typeof CountrySolutionsIndexRoute
   '/platform/': typeof AuthenticatedPlatformIndexRoute
   '/platform/restaurants/$restaurantId': typeof AuthenticatedPlatformRestaurantsRestaurantIdRoute
+  '/api/public/ghl/availability': typeof ApiPublicGhlAvailabilityRoute
+  '/api/public/ghl/call-log': typeof ApiPublicGhlCallLogRoute
+  '/api/public/ghl/callback': typeof ApiPublicGhlCallbackRoute
+  '/api/public/ghl/context': typeof ApiPublicGhlContextRoute
+  '/api/public/ghl/order': typeof ApiPublicGhlOrderRoute
+  '/api/public/ghl/reservation': typeof ApiPublicGhlReservationRoute
   '/api/public/notifications/email': typeof ApiPublicNotificationsEmailRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/api/public/phone/after': typeof ApiPublicPhoneAfterRoute
@@ -617,6 +667,7 @@ export interface FileRoutesByTo {
   '/$country/pricing': typeof CountryPricingRoute
   '/change-password': typeof AuthenticatedChangePasswordRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/kb/$slug': typeof KbSlugRoute
   '/pay/$token': typeof PayTokenRoute
   '/reserve/$slug': typeof ReserveSlugRoute
   '/solutions/ai-phone-receptionist': typeof SolutionsAiPhoneReceptionistRoute
@@ -651,6 +702,12 @@ export interface FileRoutesByTo {
   '/$country/solutions': typeof CountrySolutionsIndexRoute
   '/platform': typeof AuthenticatedPlatformIndexRoute
   '/platform/restaurants/$restaurantId': typeof AuthenticatedPlatformRestaurantsRestaurantIdRoute
+  '/api/public/ghl/availability': typeof ApiPublicGhlAvailabilityRoute
+  '/api/public/ghl/call-log': typeof ApiPublicGhlCallLogRoute
+  '/api/public/ghl/callback': typeof ApiPublicGhlCallbackRoute
+  '/api/public/ghl/context': typeof ApiPublicGhlContextRoute
+  '/api/public/ghl/order': typeof ApiPublicGhlOrderRoute
+  '/api/public/ghl/reservation': typeof ApiPublicGhlReservationRoute
   '/api/public/notifications/email': typeof ApiPublicNotificationsEmailRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/api/public/phone/after': typeof ApiPublicPhoneAfterRoute
@@ -698,6 +755,7 @@ export interface FileRoutesById {
   '/$country/pricing': typeof CountryPricingRoute
   '/_authenticated/change-password': typeof AuthenticatedChangePasswordRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
+  '/kb/$slug': typeof KbSlugRoute
   '/pay/$token': typeof PayTokenRoute
   '/reserve/$slug': typeof ReserveSlugRoute
   '/solutions/ai-phone-receptionist': typeof SolutionsAiPhoneReceptionistRoute
@@ -732,6 +790,12 @@ export interface FileRoutesById {
   '/$country/solutions/': typeof CountrySolutionsIndexRoute
   '/_authenticated/platform/': typeof AuthenticatedPlatformIndexRoute
   '/_authenticated/platform/restaurants_/$restaurantId': typeof AuthenticatedPlatformRestaurantsRestaurantIdRoute
+  '/api/public/ghl/availability': typeof ApiPublicGhlAvailabilityRoute
+  '/api/public/ghl/call-log': typeof ApiPublicGhlCallLogRoute
+  '/api/public/ghl/callback': typeof ApiPublicGhlCallbackRoute
+  '/api/public/ghl/context': typeof ApiPublicGhlContextRoute
+  '/api/public/ghl/order': typeof ApiPublicGhlOrderRoute
+  '/api/public/ghl/reservation': typeof ApiPublicGhlReservationRoute
   '/api/public/notifications/email': typeof ApiPublicNotificationsEmailRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/api/public/phone/after': typeof ApiPublicPhoneAfterRoute
@@ -778,6 +842,7 @@ export interface FileRouteTypes {
     | '/$country/pricing'
     | '/change-password'
     | '/onboarding'
+    | '/kb/$slug'
     | '/pay/$token'
     | '/reserve/$slug'
     | '/solutions/ai-phone-receptionist'
@@ -812,6 +877,12 @@ export interface FileRouteTypes {
     | '/$country/solutions/'
     | '/platform/'
     | '/platform/restaurants/$restaurantId'
+    | '/api/public/ghl/availability'
+    | '/api/public/ghl/call-log'
+    | '/api/public/ghl/callback'
+    | '/api/public/ghl/context'
+    | '/api/public/ghl/order'
+    | '/api/public/ghl/reservation'
     | '/api/public/notifications/email'
     | '/api/public/payments/webhook'
     | '/api/public/phone/after'
@@ -854,6 +925,7 @@ export interface FileRouteTypes {
     | '/$country/pricing'
     | '/change-password'
     | '/onboarding'
+    | '/kb/$slug'
     | '/pay/$token'
     | '/reserve/$slug'
     | '/solutions/ai-phone-receptionist'
@@ -888,6 +960,12 @@ export interface FileRouteTypes {
     | '/$country/solutions'
     | '/platform'
     | '/platform/restaurants/$restaurantId'
+    | '/api/public/ghl/availability'
+    | '/api/public/ghl/call-log'
+    | '/api/public/ghl/callback'
+    | '/api/public/ghl/context'
+    | '/api/public/ghl/order'
+    | '/api/public/ghl/reservation'
     | '/api/public/notifications/email'
     | '/api/public/payments/webhook'
     | '/api/public/phone/after'
@@ -934,6 +1012,7 @@ export interface FileRouteTypes {
     | '/$country/pricing'
     | '/_authenticated/change-password'
     | '/_authenticated/onboarding'
+    | '/kb/$slug'
     | '/pay/$token'
     | '/reserve/$slug'
     | '/solutions/ai-phone-receptionist'
@@ -968,6 +1047,12 @@ export interface FileRouteTypes {
     | '/$country/solutions/'
     | '/_authenticated/platform/'
     | '/_authenticated/platform/restaurants_/$restaurantId'
+    | '/api/public/ghl/availability'
+    | '/api/public/ghl/call-log'
+    | '/api/public/ghl/callback'
+    | '/api/public/ghl/context'
+    | '/api/public/ghl/order'
+    | '/api/public/ghl/reservation'
     | '/api/public/notifications/email'
     | '/api/public/payments/webhook'
     | '/api/public/phone/after'
@@ -1005,6 +1090,7 @@ export interface RootRouteChildren {
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsOfServiceRoute: typeof TermsOfServiceRoute
+  KbSlugRoute: typeof KbSlugRoute
   PayTokenRoute: typeof PayTokenRoute
   ReserveSlugRoute: typeof ReserveSlugRoute
   SolutionsAiPhoneReceptionistRoute: typeof SolutionsAiPhoneReceptionistRoute
@@ -1013,6 +1099,12 @@ export interface RootRouteChildren {
   WidgetSlugRoute: typeof WidgetSlugRoute
   SolutionsIndexRoute: typeof SolutionsIndexRoute
   ApiCronCallRecordingCleanupRoute: typeof ApiCronCallRecordingCleanupRoute
+  ApiPublicGhlAvailabilityRoute: typeof ApiPublicGhlAvailabilityRoute
+  ApiPublicGhlCallLogRoute: typeof ApiPublicGhlCallLogRoute
+  ApiPublicGhlCallbackRoute: typeof ApiPublicGhlCallbackRoute
+  ApiPublicGhlContextRoute: typeof ApiPublicGhlContextRoute
+  ApiPublicGhlOrderRoute: typeof ApiPublicGhlOrderRoute
+  ApiPublicGhlReservationRoute: typeof ApiPublicGhlReservationRoute
   ApiPublicNotificationsEmailRoute: typeof ApiPublicNotificationsEmailRoute
   ApiPublicPaymentsWebhookRoute: typeof ApiPublicPaymentsWebhookRoute
   ApiPublicPhoneAfterRoute: typeof ApiPublicPhoneAfterRoute
@@ -1241,6 +1333,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/platform'
       preLoaderRoute: typeof AuthenticatedPlatformRouteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/kb/$slug': {
+      id: '/kb/$slug'
+      path: '/kb/$slug'
+      fullPath: '/kb/$slug'
+      preLoaderRoute: typeof KbSlugRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/pay/$token': {
       id: '/pay/$token'
@@ -1472,6 +1571,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/platform/restaurants/$restaurantId'
       preLoaderRoute: typeof AuthenticatedPlatformRestaurantsRestaurantIdRouteImport
       parentRoute: typeof AuthenticatedPlatformRouteRoute
+    }
+    '/api/public/ghl/availability': {
+      id: '/api/public/ghl/availability'
+      path: '/api/public/ghl/availability'
+      fullPath: '/api/public/ghl/availability'
+      preLoaderRoute: typeof ApiPublicGhlAvailabilityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/ghl/call-log': {
+      id: '/api/public/ghl/call-log'
+      path: '/api/public/ghl/call-log'
+      fullPath: '/api/public/ghl/call-log'
+      preLoaderRoute: typeof ApiPublicGhlCallLogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/ghl/callback': {
+      id: '/api/public/ghl/callback'
+      path: '/api/public/ghl/callback'
+      fullPath: '/api/public/ghl/callback'
+      preLoaderRoute: typeof ApiPublicGhlCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/ghl/context': {
+      id: '/api/public/ghl/context'
+      path: '/api/public/ghl/context'
+      fullPath: '/api/public/ghl/context'
+      preLoaderRoute: typeof ApiPublicGhlContextRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/ghl/order': {
+      id: '/api/public/ghl/order'
+      path: '/api/public/ghl/order'
+      fullPath: '/api/public/ghl/order'
+      preLoaderRoute: typeof ApiPublicGhlOrderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/ghl/reservation': {
+      id: '/api/public/ghl/reservation'
+      path: '/api/public/ghl/reservation'
+      fullPath: '/api/public/ghl/reservation'
+      preLoaderRoute: typeof ApiPublicGhlReservationRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/public/notifications/email': {
       id: '/api/public/notifications/email'
@@ -1725,6 +1866,7 @@ const rootRouteChildren: RootRouteChildren = {
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsOfServiceRoute: TermsOfServiceRoute,
+  KbSlugRoute: KbSlugRoute,
   PayTokenRoute: PayTokenRoute,
   ReserveSlugRoute: ReserveSlugRoute,
   SolutionsAiPhoneReceptionistRoute: SolutionsAiPhoneReceptionistRoute,
@@ -1733,6 +1875,12 @@ const rootRouteChildren: RootRouteChildren = {
   WidgetSlugRoute: WidgetSlugRoute,
   SolutionsIndexRoute: SolutionsIndexRoute,
   ApiCronCallRecordingCleanupRoute: ApiCronCallRecordingCleanupRoute,
+  ApiPublicGhlAvailabilityRoute: ApiPublicGhlAvailabilityRoute,
+  ApiPublicGhlCallLogRoute: ApiPublicGhlCallLogRoute,
+  ApiPublicGhlCallbackRoute: ApiPublicGhlCallbackRoute,
+  ApiPublicGhlContextRoute: ApiPublicGhlContextRoute,
+  ApiPublicGhlOrderRoute: ApiPublicGhlOrderRoute,
+  ApiPublicGhlReservationRoute: ApiPublicGhlReservationRoute,
   ApiPublicNotificationsEmailRoute: ApiPublicNotificationsEmailRoute,
   ApiPublicPaymentsWebhookRoute: ApiPublicPaymentsWebhookRoute,
   ApiPublicPhoneAfterRoute: ApiPublicPhoneAfterRoute,

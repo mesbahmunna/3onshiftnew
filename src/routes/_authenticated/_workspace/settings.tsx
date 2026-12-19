@@ -13,6 +13,7 @@ import {
   VoiceSettingsForm,
 } from "@/components/restaurant-settings-forms";
 import { PhoneSetup } from "@/components/phone-setup";
+import { GhlIntegrationPanel } from "@/components/ghl-integration-panel";
 import { CallRecordingSettings } from "@/components/call-recording-settings";
 import { PayoutSetup } from "@/components/payout-setup";
 import { NotificationSettings } from "@/components/notification-settings";
@@ -121,6 +122,9 @@ function SettingsPage() {
         <SettingsCard value="phone" title="Phone setup">
           <PhoneSetup />
           <CallRecordingSettings />
+          <div className="mt-6">
+            <GhlIntegrationPanel restaurantId={useRestaurant().restaurant!.id} />
+          </div>
         </SettingsCard>
         <SettingsCard value="payments" title="Payouts to your bank">
           <PayoutSetup />

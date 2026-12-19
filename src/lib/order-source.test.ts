@@ -4,6 +4,7 @@ import { orderSourceLabel } from "./order-source";
 describe("order source labels", () => {
   it("identifies customer phone calls", () => {
     expect(orderSourceLabel("ai", { direction: "inbound", access_source: "phone", purpose: null })).toBe("Phone");
+    expect(orderSourceLabel("ai", { direction: "inbound", access_source: "phone", purpose: "ghl_voice" })).toBe("GHL Voice");
   });
   it("identifies website text chat", () => {
     expect(orderSourceLabel("ai", { direction: "inbound", access_source: "browser", purpose: "website_chat" })).toBe("Chat");

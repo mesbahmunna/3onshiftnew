@@ -1,0 +1,171 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+const restaurantInput = z.object({ restaurantId: z.string().uuid() });
+
+async function requireOwnerOrAdmin(
+  context: { supabase: any; userId: string },
+  restaurantId: string,
+): Promise<{ isAdmin: boolean }> {
+  const { readAdminLevel } = await import("@/lib/admin-audit.server");
+  const adminLevel = await readAdminLevel(context.userId);
+  if (adminLevel) return { isAdmin: true };
+
+  const { data, error } = await context.supabase.rpc("has_restaurant_role", {
+    _restaurant_id: restaurantId,
+    _roles: ["owner"],
+  });
+  if (error || !data) {
+    throw new Error("Only the restaurant owner or a platform admin can manage GHL integration.");
+  }
+  return { isAdmin: false };
+}
+
+export const getGhlIntegration = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(restaurantInput)
+  .handler(async ({ data, context }) => {
+    await requireOwnerOrAdmin(context, data.restaurantId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ data: restaurant }, { data: row }] = await Promise.all([
+      supabaseAdmin.from("restaurants").select("id, slug, name").eq("id", data.restaurantId).single(),
+      supabaseAdmin
+        .from("restaurant_ghl_integrations")
+        .select(
+          "restaurant_id, enabled, api_key_prefix, outbound_webhook_url, outbound_webhook_secret, send_twilio_sms, last_inbound_at, last_outbound_at, last_outbound_error, updated_at",
+        )
+        .eq("restaurant_id", data.restaurantId)
+        .maybeSingle(),
+    ]);
+
+    return {
+      slug: restaurant?.slug ?? "",
+      restaurantName: restaurant?.name ?? "",
+      enabled: row?.enabled ?? false,
+      hasApiKey: Boolean(row?.api_key_prefix),
+      apiKeyPrefix: row?.api_key_prefix ?? "",
+      outboundWebhookUrl: row?.outbound_webhook_url ?? "",
+      hasWebhookSecret: Boolean(row?.outbound_webhook_secret),
+      sendTwilioSms: row?.send_twilio_sms ?? false,
+      lastInboundAt: row?.last_inbound_at ?? null,
+      lastOutboundAt: row?.last_outbound_at ?? null,
+      lastOutboundError: row?.last_outbound_error ?? null,
+    };
+  });
+
+export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      restaurantId: z.string().uuid(),
+      enabled: z.boolean(),
+      outboundWebhookUrl: z.string().trim().max(500),
+      sendTwilioSms: z.boolean(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { isAdmin } = await requireOwnerOrAdmin(context, data.restaurantId);
+    const { isValidGhlWebhookUrl } = await import("@/lib/ghl-outbound.server");
+    if (data.outboundWebhookUrl && !isValidGhlWebhookUrl(data.outboundWebhookUrl)) {
+      throw new Error("Outbound webhook URL must start with https://");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: existing } = await supabaseAdmin
+      .from("restaurant_ghl_integrations")
+      .select("outbound_webhook_secret")
+      .eq("restaurant_id", data.restaurantId)
+      .maybeSingle();
+
+    const { generateGhlWebhookSecret } = await import("@/lib/ghl-auth.server");
+    const secret = existing?.outbound_webhook_secret || generateGhlWebhookSecret();
+
+    const { error } = await supabaseAdmin.from("restaurant_ghl_integrations").upsert(
+      {
+        restaurant_id: data.restaurantId,
+        enabled: data.enabled,
+        outbound_webhook_url: data.outboundWebhookUrl,
+        outbound_webhook_secret: secret,
+        send_twilio_sms: data.sendTwilioSms,
+      },
+      { onConflict: "restaurant_id" },
+    );
+    if (error) throw new Error(error.message);
+
+    if (isAdmin) {
+      const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
+      await recordAdminAction(supabaseAdmin, context.userId, {
+        action: "restaurant.ghl_updated",
+        targetType: "restaurant",
+        targetId: data.restaurantId,
+        restaurantId: data.restaurantId,
+        label: await restaurantName(supabaseAdmin, data.restaurantId),
+        details: { enabled: data.enabled, sendTwilioSms: data.sendTwilioSms },
+      });
+    }
+    return { saved: true };
+  });
+
+export const rotateGhlApiKey = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(restaurantInput)
+  .handler(async ({ data, context }) => {
+    const { isAdmin } = await requireOwnerOrAdmin(context, data.restaurantId);
+    const { generateGhlApiKey, generateGhlWebhookSecret, hashGhlToken } = await import(
+      "@/lib/ghl-auth.server"
+    );
+    const { rawKey, prefix } = generateGhlApiKey();
+    const keyHash = await hashGhlToken(rawKey);
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: existing } = await supabaseAdmin
+      .from("restaurant_ghl_integrations")
+      .select("outbound_webhook_secret")
+      .eq("restaurant_id", data.restaurantId)
+      .maybeSingle();
+
+    const { error } = await supabaseAdmin.from("restaurant_ghl_integrations").upsert(
+      {
+        restaurant_id: data.restaurantId,
+        enabled: true,
+        api_key_hash: keyHash,
+        api_key_prefix: prefix,
+        outbound_webhook_secret: existing?.outbound_webhook_secret || generateGhlWebhookSecret(),
+      },
+      { onConflict: "restaurant_id" },
+    );
+    if (error) throw new Error(error.message);
+
+    if (isAdmin) {
+      const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
+      await recordAdminAction(supabaseAdmin, context.userId, {
+        action: "restaurant.ghl_key_rotated",
+        targetType: "restaurant",
+        targetId: data.restaurantId,
+        restaurantId: data.restaurantId,
+        label: await restaurantName(supabaseAdmin, data.restaurantId),
+        details: { prefix },
+      });
+    }
+
+    return { apiKey: rawKey, prefix };
+  });
+
+export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(restaurantInput)
+  .handler(async ({ data, context }) => {
+    await requireOwnerOrAdmin(context, data.restaurantId);
+    const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
+    const result = await emitGhlEvent(data.restaurantId, "ghl.test", {
+      message: "Test event from 3onShift GoHighLevel integration",
+    });
+    if (result.skipped) {
+      throw new Error("Enable GHL integration and save an https:// outbound webhook URL first.");
+    }
+    if (!result.delivered) {
+      throw new Error(result.error || "Webhook test failed.");
+    }
+    return { delivered: true };
+  });
