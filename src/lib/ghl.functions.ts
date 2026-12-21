@@ -30,7 +30,7 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await requireOwnerOrAdmin(context, data.restaurantId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const [{ data: restaurant }, { data: row }, { data: sampleDish }, { data: openHourRow }] =
+    const [{ data: restaurant }, { data: row }, { data: menuItems }, { data: openHourRow }] =
       await Promise.all([
         supabaseAdmin
           .from("restaurants")
@@ -46,13 +46,12 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
           .maybeSingle(),
         supabaseAdmin
           .from("menu_items")
-          .select("name")
+          .select("id, name")
           .eq("restaurant_id", data.restaurantId)
           .eq("available", true)
           .eq("sold_out", false)
           .order("position")
-          .limit(1)
-          .maybeSingle(),
+          .limit(20),
         supabaseAdmin
           .from("opening_hours")
           .select("id")
@@ -62,6 +61,27 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
           .maybeSingle(),
       ]);
 
+    const itemIds = (menuItems ?? []).map((item) => item.id);
+    const { data: optionGroups } =
+      itemIds.length > 0
+        ? await supabaseAdmin
+            .from("menu_option_groups")
+            .select("id, menu_item_id, required, minimum_choices")
+            .in("menu_item_id", itemIds)
+        : { data: [] };
+    const groupIds = (optionGroups ?? []).map((g) => g.id);
+    const { data: optionRows } =
+      groupIds.length > 0
+        ? await supabaseAdmin
+            .from("menu_options")
+            .select("option_group_id, name, available")
+            .in("option_group_id", groupIds)
+            .order("position")
+        : { data: [] };
+
+    const { pickSampleGhlDish } = await import("@/lib/ghl-curl");
+    const sample = pickSampleGhlDish(menuItems ?? [], optionGroups ?? [], optionRows ?? []);
+
     const { normaliseGhlWebChannelMode, DEFAULT_GHL_WIDGET_SCRIPT_URL } =
       await import("@/lib/ghl-widget");
 
@@ -70,7 +90,8 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
       restaurantName: restaurant?.name ?? "",
       receptionistName: restaurant?.receptionist_name ?? "Ella",
       agentPrompt: restaurant?.agent_prompt ?? "",
-      sampleDishName: sampleDish?.name ?? "",
+      sampleDishName: sample.dishName,
+      sampleOptionNames: sample.optionNames,
       hasOpeningHours: Boolean(openHourRow),
       enabled: row?.enabled ?? false,
       hasApiKey: Boolean(row?.api_key_prefix),

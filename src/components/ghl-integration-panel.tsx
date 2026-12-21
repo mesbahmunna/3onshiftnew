@@ -361,6 +361,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
     apiKey: curlApiKey || revealedKey,
     channel: curlChannel,
     sampleDishName: data.sampleDishName,
+    sampleOptionNames: data.sampleOptionNames,
   });
   const generatedGhlEmbed = parsedWidgetResult.parsed?.widgetId
     ? buildGhlEmbedCode({

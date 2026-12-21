@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildGhlAgentSystemPrompt, buildGhlCurlSnippets } from "./ghl-curl";
+import { buildGhlAgentSystemPrompt, buildGhlCurlSnippets, pickSampleGhlDish } from "./ghl-curl";
 
 describe("buildGhlCurlSnippets", () => {
   it("builds all 6 snippets with the supplied origin, API key, channel, and sample dish", () => {
@@ -8,6 +8,7 @@ describe("buildGhlCurlSnippets", () => {
       apiKey: "ghl_secret_123",
       channel: "web_call",
       sampleDishName: "Chicken Pizza",
+      sampleOptionNames: "Large",
     });
 
     expect(snippets).toHaveLength(6);
@@ -17,6 +18,7 @@ describe("buildGhlCurlSnippets", () => {
     expect(snippets[2]!.curl).toContain("<AI_COLLECTED_STRING>");
     expect(snippets[2]!.curl).toContain("<AI_COLLECTED_NUMBER>");
     expect(snippets[2]!.sampleJson).toContain('"item_name": "Chicken Pizza"');
+    expect(snippets[2]!.sampleJson).toContain('"option_names": "Large"');
     expect(snippets[2]!.triggerCondition).toContain("ONLY after reading back");
     expect(snippets[2]!.parameters.some((p) => p.name === "items[].option_names")).toBe(true);
     expect(snippets[5]!.placement).toBe("workflow_webhook");
@@ -27,6 +29,29 @@ describe("buildGhlCurlSnippets", () => {
     expect(snippets[0]!.curl).toContain("Bearer YOUR_GHL_API_KEY");
     expect(snippets[2]!.curl).toContain('"channel": "phone"');
     expect(snippets[2]!.sampleJson).toContain('"item_name": "Exact Dish Name"');
+  });
+});
+
+describe("pickSampleGhlDish", () => {
+  it("prefers a dish without required option groups", () => {
+    const picked = pickSampleGhlDish(
+      [
+        { id: "p1", name: "Chicken Pizza" },
+        { id: "p2", name: "Cheese Pasta" },
+      ],
+      [{ id: "g1", menu_item_id: "p1", required: true, minimum_choices: 1 }],
+      [{ option_group_id: "g1", name: "Large", available: true }],
+    );
+    expect(picked).toEqual({ dishName: "Cheese Pasta", optionNames: "" });
+  });
+
+  it("includes required option names when every dish requires choices", () => {
+    const picked = pickSampleGhlDish(
+      [{ id: "p1", name: "Chicken Pizza" }],
+      [{ id: "g1", menu_item_id: "p1", required: true, minimum_choices: 1 }],
+      [{ option_group_id: "g1", name: "Large", available: true }],
+    );
+    expect(picked).toEqual({ dishName: "Chicken Pizza", optionNames: "Large" });
   });
 });
 

@@ -24,6 +24,38 @@ export type GhlCurlActionSnippet = {
   curl: string;
 };
 
+export function pickSampleGhlDish(
+  items: ReadonlyArray<{ id: string; name: string }>,
+  groups: ReadonlyArray<{
+    id: string;
+    menu_item_id: string;
+    required: boolean;
+    minimum_choices: number;
+  }>,
+  options: ReadonlyArray<{ option_group_id: string; name: string; available: boolean }>,
+): { dishName: string; optionNames: string } {
+  if (items.length === 0) return { dishName: "", optionNames: "" };
+
+  const requiredFor = (itemId: string) =>
+    groups.filter((g) => g.menu_item_id === itemId && (g.required || g.minimum_choices > 0));
+
+  const withoutRequired = items.find((item) => requiredFor(item.id).length === 0);
+  if (withoutRequired) {
+    return { dishName: withoutRequired.name, optionNames: "" };
+  }
+
+  const fallback = items[0]!;
+  const chosen: string[] = [];
+  for (const group of requiredFor(fallback.id)) {
+    const countNeeded = Math.max(1, group.minimum_choices || 1);
+    const matching = options.filter((o) => o.option_group_id === group.id && o.available);
+    for (const opt of matching.slice(0, countNeeded)) {
+      chosen.push(opt.name);
+    }
+  }
+  return { dishName: fallback.name, optionNames: chosen.join(", ") };
+}
+
 /**
  * Generates copy-paste cURL commands, GHL General tab settings, AI parameter descriptions,
  * and Sample Request JSON bodies for GoHighLevel Voice AI / Conversation AI "Import cURL".
@@ -33,11 +65,13 @@ export function buildGhlCurlSnippets(options: {
   apiKey?: string | null;
   channel?: GhlChannel;
   sampleDishName?: string | null;
+  sampleOptionNames?: string | null;
 }): GhlCurlActionSnippet[] {
   const origin = options.origin.replace(/\/+$/, "");
   const key = options.apiKey?.trim() || "YOUR_GHL_API_KEY";
   const channel: GhlChannel = options.channel ?? "phone";
   const sampleDish = options.sampleDishName?.trim() || "Exact Dish Name";
+  const sampleOptions = options.sampleOptionNames?.trim() || "";
 
   return [
     {
@@ -223,7 +257,7 @@ export function buildGhlCurlSnippets(options: {
             {
               item_name: sampleDish,
               quantity: 1,
-              option_names: "",
+              option_names: sampleOptions,
               notes: "",
             },
           ],
