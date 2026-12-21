@@ -30,20 +30,37 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await requireOwnerOrAdmin(context, data.restaurantId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const [{ data: restaurant }, { data: row }] = await Promise.all([
-      supabaseAdmin
-        .from("restaurants")
-        .select("id, slug, name")
-        .eq("id", data.restaurantId)
-        .single(),
-      supabaseAdmin
-        .from("restaurant_ghl_integrations")
-        .select(
-          "restaurant_id, enabled, api_key_prefix, outbound_webhook_url, outbound_webhook_secret, send_twilio_sms, web_widget_id, web_widget_script_url, web_channel_mode, last_inbound_at, last_outbound_at, last_outbound_error, updated_at",
-        )
-        .eq("restaurant_id", data.restaurantId)
-        .maybeSingle(),
-    ]);
+    const [{ data: restaurant }, { data: row }, { data: sampleDish }, { data: openHourRow }] =
+      await Promise.all([
+        supabaseAdmin
+          .from("restaurants")
+          .select("id, slug, name")
+          .eq("id", data.restaurantId)
+          .single(),
+        supabaseAdmin
+          .from("restaurant_ghl_integrations")
+          .select(
+            "restaurant_id, enabled, api_key_prefix, outbound_webhook_url, outbound_webhook_secret, send_twilio_sms, web_widget_id, web_widget_script_url, web_channel_mode, last_inbound_at, last_outbound_at, last_outbound_error, updated_at",
+          )
+          .eq("restaurant_id", data.restaurantId)
+          .maybeSingle(),
+        supabaseAdmin
+          .from("menu_items")
+          .select("name")
+          .eq("restaurant_id", data.restaurantId)
+          .eq("available", true)
+          .eq("sold_out", false)
+          .order("position")
+          .limit(1)
+          .maybeSingle(),
+        supabaseAdmin
+          .from("opening_hours")
+          .select("id")
+          .eq("restaurant_id", data.restaurantId)
+          .eq("is_closed", false)
+          .limit(1)
+          .maybeSingle(),
+      ]);
 
     const { normaliseGhlWebChannelMode, DEFAULT_GHL_WIDGET_SCRIPT_URL } =
       await import("@/lib/ghl-widget");
@@ -51,6 +68,8 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
     return {
       slug: restaurant?.slug ?? "",
       restaurantName: restaurant?.name ?? "",
+      sampleDishName: sampleDish?.name ?? "",
+      hasOpeningHours: Boolean(openHourRow),
       enabled: row?.enabled ?? false,
       hasApiKey: Boolean(row?.api_key_prefix),
       apiKeyPrefix: row?.api_key_prefix ?? "",

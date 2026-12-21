@@ -1,52 +1,122 @@
 import type { GhlChannel } from "./ghl-schemas";
 
+export type GhlCurlParameterSpec = {
+  name: string;
+  required: boolean;
+  description: string;
+};
+
 export type GhlCurlActionSnippet = {
   id: string;
   name: string;
+  actionName: string;
   placement: "custom_action" | "workflow_webhook";
   placementLabel: string;
   method: "GET" | "POST";
   description: string;
+  triggerCondition: string;
+  waitMessage: string;
+  retryOnFailure: boolean;
+  timeoutSeconds: number;
   requiredFieldsNote: string;
+  parameters: GhlCurlParameterSpec[];
+  sampleJson: string | null;
   curl: string;
 };
 
 /**
- * Generates copy-paste cURL commands formatted for GoHighLevel Voice AI / Conversation AI
- * "Import cURL" (using GHL's <AI_COLLECTED_STRING> and <AI_COLLECTED_NUMBER> placeholders).
+ * Generates copy-paste cURL commands, GHL General tab settings, AI parameter descriptions,
+ * and Sample Request JSON bodies for GoHighLevel Voice AI / Conversation AI "Import cURL".
  */
 export function buildGhlCurlSnippets(options: {
   origin: string;
   apiKey?: string | null;
   channel?: GhlChannel;
+  sampleDishName?: string | null;
 }): GhlCurlActionSnippet[] {
   const origin = options.origin.replace(/\/+$/, "");
   const key = options.apiKey?.trim() || "YOUR_GHL_API_KEY";
   const channel: GhlChannel = options.channel ?? "phone";
+  const sampleDish = options.sampleDishName?.trim() || "Exact Dish Name";
 
   return [
     {
       id: "context",
       name: "1. get_restaurant_context",
+      actionName: "get_restaurant_context",
       placement: "custom_action",
       placementLabel: "During-call Custom Action",
       method: "GET",
       description:
         "Run at the start of a conversation or before answering questions about hours, rules, or seating.",
-      requiredFieldsNote: "No body or parameters required.",
+      triggerCondition:
+        "Trigger this at the start of the call or whenever the caller asks about opening hours, pickup or delivery availability, menu items, or seating areas.",
+      waitMessage: "Let me quickly check the restaurant's live details for you.",
+      retryOnFailure: true,
+      timeoutSeconds: 10,
+      requiredFieldsNote: "No body or AI parameters required.",
+      parameters: [],
+      sampleJson: null,
       curl: `curl -X GET '${origin}/api/public/ghl/context' \\
   -H 'Authorization: Bearer ${key}'`,
     },
     {
       id: "availability",
       name: "2. check_availability",
+      actionName: "check_availability",
       placement: "custom_action",
       placementLabel: "During-call Custom Action",
       method: "POST",
       description:
         'Check pickup/delivery timing (mode="order") or open table slots (mode="reservation") before promising a time.',
+      triggerCondition:
+        'Trigger this before promising an order pickup or delivery time, or before booking a table, to check live opening hours (mode="order") or open reservation slots (mode="reservation").',
+      waitMessage: "One moment while I check availability for that time.",
+      retryOnFailure: true,
+      timeoutSeconds: 10,
       requiredFieldsNote:
         "Keep 'mode' required; uncheck Required on order_type, requested_at, date, and party_size.",
+      parameters: [
+        {
+          name: "mode",
+          required: true,
+          description:
+            'Pass "order" to check pickup or delivery timing, or "reservation" to check table booking slots.',
+        },
+        {
+          name: "order_type",
+          required: false,
+          description:
+            'For orders only: pass "pickup" or "delivery". Leave empty when mode is "reservation".',
+        },
+        {
+          name: "requested_at",
+          required: false,
+          description:
+            'For orders only: requested pickup or delivery time in ISO-8601 format with offset, or "ASAP".',
+        },
+        {
+          name: "date",
+          required: false,
+          description: "For reservations only: requested booking date in YYYY-MM-DD format.",
+        },
+        {
+          name: "party_size",
+          required: false,
+          description: "For reservations only: number of guests as an integer (1 to 100).",
+        },
+      ],
+      sampleJson: JSON.stringify(
+        {
+          mode: "order",
+          order_type: "pickup",
+          requested_at: "ASAP",
+          date: "",
+          party_size: 0,
+        },
+        null,
+        2,
+      ),
       curl: `curl -X POST '${origin}/api/public/ghl/availability' \\
   -H 'Content-Type: application/json' \\
   -H 'Authorization: Bearer ${key}' \\
@@ -61,13 +131,109 @@ export function buildGhlCurlSnippets(options: {
     {
       id: "order",
       name: "3. create_order",
+      actionName: "create_order",
       placement: "custom_action",
       placementLabel: "During-call Custom Action",
       method: "POST",
       description:
         "Run ONLY after reading back all dishes, options, order type, name, and phone number and getting confirmation.",
+      triggerCondition:
+        "Trigger this ONLY after reading back all dishes, options, quantities, pickup/delivery details, customer name, and phone number and receiving explicit confirmation from the caller.",
+      waitMessage: "Please hold for a moment while I send your order through to the kitchen.",
+      retryOnFailure: false,
+      timeoutSeconds: 15,
       requiredFieldsNote:
-        "Keep order_type, customer_name, customer_phone, and items required; uncheck Required on delivery/notes/requested_at fields.",
+        "Keep key names intact (do NOT replace key 'option_names' with its description). Uncheck Required on delivery/notes/requested_at fields.",
+      parameters: [
+        {
+          name: "order_type",
+          required: true,
+          description: 'Order type: either "pickup" or "delivery".',
+        },
+        {
+          name: "customer_name",
+          required: true,
+          description: "Customer full name for the order.",
+        },
+        {
+          name: "customer_phone",
+          required: true,
+          description: "Customer phone or mobile number.",
+        },
+        {
+          name: "requested_at",
+          required: false,
+          description: 'Requested time in ISO-8601 format with offset, or "ASAP".',
+        },
+        {
+          name: "delivery_address",
+          required: false,
+          description:
+            "Delivery street address (for delivery orders only; leave empty for pickup).",
+        },
+        {
+          name: "delivery_suburb",
+          required: false,
+          description: "Delivery suburb name (for delivery orders only; leave empty for pickup).",
+        },
+        {
+          name: "delivery_postcode",
+          required: false,
+          description:
+            "4-digit Australian delivery postcode (for delivery orders only; leave empty for pickup).",
+        },
+        {
+          name: "notes",
+          required: false,
+          description: "Overall order notes or allergy notes, or leave empty.",
+        },
+        {
+          name: "items[].item_name",
+          required: true,
+          description: "Exact dish name from the restaurant menu.",
+        },
+        {
+          name: "items[].quantity",
+          required: true,
+          description: "Quantity of this dish ordered (integer 1 or more).",
+        },
+        {
+          name: "items[].option_names",
+          required: false,
+          description:
+            'Chosen sizes, flavours, or extras separated by commas (for example "Large, Extra Cheese"), or leave empty.',
+        },
+        {
+          name: "items[].notes",
+          required: false,
+          description: "Preparation notes for this specific dish, or leave empty.",
+        },
+      ],
+      sampleJson: JSON.stringify(
+        {
+          order_type: "pickup",
+          customer_name: "Test Customer",
+          customer_phone: "0412345678",
+          requested_at: "ASAP",
+          delivery_address: "",
+          delivery_suburb: "",
+          delivery_postcode: "",
+          notes: "",
+          items: [
+            {
+              item_name: sampleDish,
+              quantity: 1,
+              option_names: "",
+              notes: "",
+            },
+          ],
+          call_id: "",
+          caller_phone: "",
+          channel,
+        },
+        null,
+        2,
+      ),
       curl: `curl -X POST '${origin}/api/public/ghl/order' \\
   -H 'Content-Type: application/json' \\
   -H 'Authorization: Bearer ${key}' \\
@@ -96,13 +262,75 @@ export function buildGhlCurlSnippets(options: {
     {
       id: "reservation",
       name: "4. create_reservation",
+      actionName: "create_reservation",
       placement: "custom_action",
       placementLabel: "During-call Custom Action",
       method: "POST",
       description:
         "Run ONLY after checking open slots with check_availability and confirming date, time, party size, name, and phone.",
+      triggerCondition:
+        "Trigger this ONLY after checking open slots with check_availability and confirming the exact date, time, party size, guest name, and phone number with the caller.",
+      waitMessage: "One moment while I lock in your table booking.",
+      retryOnFailure: false,
+      timeoutSeconds: 15,
       requiredFieldsNote:
         "Keep customer_name, customer_phone, reservation_start, and party_size required; uncheck Required on customer_email, custom_answer, notes.",
+      parameters: [
+        {
+          name: "customer_name",
+          required: true,
+          description: "Guest full name for the table booking.",
+        },
+        {
+          name: "customer_phone",
+          required: true,
+          description: "Guest phone or mobile number.",
+        },
+        {
+          name: "reservation_start",
+          required: true,
+          description:
+            "Booking start date and time from check_availability in ISO-8601 format with timezone offset (e.g. 2026-12-24T19:00:00+11:00).",
+        },
+        {
+          name: "party_size",
+          required: true,
+          description: "Number of guests for the reservation (integer 1 to 100).",
+        },
+        {
+          name: "customer_email",
+          required: false,
+          description: "Guest email address if provided or required, otherwise leave empty.",
+        },
+        {
+          name: "custom_answer",
+          required: false,
+          description:
+            "Guest answer to the restaurant's reservation question if asked, otherwise leave empty.",
+        },
+        {
+          name: "notes",
+          required: false,
+          description:
+            "Any special requests or dietary notes for the booking, otherwise leave empty.",
+        },
+      ],
+      sampleJson: JSON.stringify(
+        {
+          customer_name: "Test Guest",
+          customer_phone: "0412345678",
+          reservation_start: "2026-12-24T19:00:00+11:00",
+          party_size: 2,
+          customer_email: "",
+          custom_answer: "",
+          notes: "",
+          call_id: "",
+          caller_phone: "",
+          channel,
+        },
+        null,
+        2,
+      ),
       curl: `curl -X POST '${origin}/api/public/ghl/reservation' \\
   -H 'Content-Type: application/json' \\
   -H 'Authorization: Bearer ${key}' \\
@@ -122,13 +350,48 @@ export function buildGhlCurlSnippets(options: {
     {
       id: "callback",
       name: "5. request_callback",
+      actionName: "request_callback",
       placement: "custom_action",
       placementLabel: "During-call Custom Action",
       method: "POST",
       description:
         "Run when caller requests staff/manager, catering help, or an allergen check staff must confirm.",
+      triggerCondition:
+        "Trigger this when the caller asks to speak with staff or a manager, asks an allergen or dietary safety question you cannot guarantee, or has a catering or special inquiry.",
+      waitMessage: "One second while I pass a callback note to the restaurant team.",
+      retryOnFailure: false,
+      timeoutSeconds: 10,
       requiredFieldsNote:
         "Keep customer_phone and reason required; uncheck Required on customer_name.",
+      parameters: [
+        {
+          name: "customer_name",
+          required: false,
+          description: "Caller's name if provided, otherwise leave empty.",
+        },
+        {
+          name: "customer_phone",
+          required: true,
+          description: "Caller's phone or mobile number for staff to return the call.",
+        },
+        {
+          name: "reason",
+          required: true,
+          description: "Short summary of why the caller wants a callback from staff.",
+        },
+      ],
+      sampleJson: JSON.stringify(
+        {
+          customer_name: "Test Caller",
+          customer_phone: "0412345678",
+          reason: "Allergen check request",
+          call_id: "",
+          caller_phone: "",
+          channel,
+        },
+        null,
+        2,
+      ),
       curl: `curl -X POST '${origin}/api/public/ghl/callback' \\
   -H 'Content-Type: application/json' \\
   -H 'Authorization: Bearer ${key}' \\
@@ -144,13 +407,31 @@ export function buildGhlCurlSnippets(options: {
     {
       id: "call-log",
       name: "6. post_call_log",
+      actionName: "post_call_log",
       placement: "workflow_webhook",
       placementLabel: "After-call Workflow Webhook",
       method: "POST",
       description:
         "Add in GHL Automation -> Workflows (trigger: Voice AI Call Completed -> Webhook) to save transcripts in 3onShift.",
+      triggerCondition: "Triggered automatically after a Voice AI call finishes via GHL Workflow.",
+      waitMessage: "Not used (runs after the call ends).",
+      retryOnFailure: true,
+      timeoutSeconds: 10,
       requiredFieldsNote:
         "Do NOT add inside the during-call Custom Action popup; runs after call completion.",
+      parameters: [],
+      sampleJson: JSON.stringify(
+        {
+          call_id: "sample_call_123",
+          customer_phone: "0412345678",
+          transcript: "Sample call transcript",
+          summary: "Caller inquired about pickup order.",
+          outcome: "completed",
+          usage_seconds: 120,
+        },
+        null,
+        2,
+      ),
       curl: `curl -X POST '${origin}/api/public/ghl/call-log' \\
   -H 'Content-Type: application/json' \\
   -H 'Authorization: Bearer ${key}' \\

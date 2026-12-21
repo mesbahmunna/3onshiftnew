@@ -58,18 +58,27 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
-function CurlSnippetCard({ snippet }: { snippet: GhlCurlActionSnippet }) {
+function SmallCopyButton({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
-    await navigator.clipboard.writeText(snippet.curl);
+    await navigator.clipboard.writeText(value);
     setCopied(true);
-    toast.success(`${snippet.name} cURL copied`);
-    setTimeout(() => setCopied(false), 1800);
+    toast.success(`${label} copied`);
+    setTimeout(() => setCopied(false), 1600);
   }
 
   return (
-    <div className="space-y-2 rounded-xl border bg-background p-3.5">
+    <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
+      {copied ? <Check className="size-3.5 text-primary" /> : <Copy className="size-3.5" />}
+      {copied ? "Copied" : `Copy ${label}`}
+    </Button>
+  );
+}
+
+function CurlSnippetCard({ snippet }: { snippet: GhlCurlActionSnippet }) {
+  return (
+    <div className="space-y-2.5 rounded-xl border bg-background p-3.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -89,14 +98,102 @@ function CurlSnippetCard({ snippet }: { snippet: GhlCurlActionSnippet }) {
             <strong className="text-foreground">Fields:</strong> {snippet.requiredFieldsNote}
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
-          {copied ? <Check className="size-3.5 text-primary" /> : <Copy className="size-3.5" />}
-          {copied ? "Copied" : "Copy cURL"}
-        </Button>
+        <SmallCopyButton label="cURL" value={snippet.curl} />
       </div>
+
       <pre className="overflow-x-auto rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed text-foreground">
         {snippet.curl}
       </pre>
+
+      <details className="rounded-lg border bg-muted/20 p-3 text-xs">
+        <summary className="cursor-pointer font-medium text-foreground">
+          General tab, parameter descriptions &amp; Sample Test JSON
+        </summary>
+        <div className="mt-3 space-y-3 border-t pt-3">
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              General tab settings
+            </p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <div className="rounded border bg-background p-2">
+                <span className="block text-[10px] text-muted-foreground">Action name</span>
+                <code className="font-mono text-[11px] font-medium">{snippet.actionName}</code>
+              </div>
+              <div className="rounded border bg-background p-2">
+                <span className="block text-[10px] text-muted-foreground">Retry on failure</span>
+                <span className="text-[11px] font-medium">
+                  {snippet.retryOnFailure ? "ON" : "OFF"}
+                </span>
+              </div>
+              <div className="rounded border bg-background p-2">
+                <span className="block text-[10px] text-muted-foreground">API timeout (sec)</span>
+                <span className="text-[11px] font-medium">{snippet.timeoutSeconds}</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border bg-background p-2">
+              <div className="min-w-0 flex-1">
+                <span className="block text-[10px] text-muted-foreground">
+                  When should the Custom API action take place? (Trigger condition)
+                </span>
+                <p className="text-[11px] text-foreground">{snippet.triggerCondition}</p>
+              </div>
+              <SmallCopyButton label="trigger" value={snippet.triggerCondition} />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border bg-background p-2">
+              <div className="min-w-0 flex-1">
+                <span className="block text-[10px] text-muted-foreground">
+                  What to say before performing the action
+                </span>
+                <p className="text-[11px] text-foreground">{snippet.waitMessage}</p>
+              </div>
+              <SmallCopyButton label="phrase" value={snippet.waitMessage} />
+            </div>
+          </div>
+
+          {snippet.parameters.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Connect to API → AI Field Descriptions
+              </p>
+              <div className="space-y-1.5">
+                {snippet.parameters.map((param) => (
+                  <div
+                    key={param.name}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded border bg-background px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <code className="font-mono text-[11px] font-semibold text-foreground">
+                          {param.name}
+                        </code>
+                        <span className="text-[10px] text-muted-foreground">
+                          ({param.required ? "Required" : "Optional"})
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">{param.description}</p>
+                    </div>
+                    <SmallCopyButton label="desc" value={param.description} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {snippet.sampleJson && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Test &amp; deploy → Sample Request JSON Body
+                </p>
+                <SmallCopyButton label="Sample JSON" value={snippet.sampleJson} />
+              </div>
+              <pre className="overflow-x-auto rounded border bg-background p-2.5 font-mono text-[11px] text-foreground">
+                {snippet.sampleJson}
+              </pre>
+            </div>
+          )}
+        </div>
+      </details>
     </div>
   );
 }
@@ -216,6 +313,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
     origin,
     apiKey: curlApiKey || revealedKey,
     channel: curlChannel,
+    sampleDishName: data.sampleDishName,
   });
   const generatedGhlEmbed = parsedWidgetResult.parsed?.widgetId
     ? buildGhlEmbedCode({
@@ -548,10 +646,18 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
               In GHL Voice AI → <strong>Custom action</strong>, open <strong>Connect to API → Import cURL</strong>{" "}
               and paste actions 1–5 below one by one. Because GHL clears non-auth tabs on import, always
               re-paste your <code className="rounded bg-background px-1">ghl_...</code> key in the{" "}
-              <strong>Authentication → Bearer Token</strong> tab afterward, set the name &amp; trigger rule in{" "}
-              <strong>General</strong>, then verify HTTP <code className="rounded bg-background px-1">200</code>{" "}
-              in <strong>Test &amp; deploy</strong>.
+              <strong>Authentication → Bearer Token</strong> tab afterward, copy the General tab values +
+              AI field descriptions inside each card, then paste the <strong>Sample Request JSON Body</strong>{" "}
+              in <strong>Test &amp; deploy</strong> to test with HTTP{" "}
+              <code className="rounded bg-background px-1">200</code>.
             </p>
+            {(!data.hasOpeningHours || !data.sampleDishName) && (
+              <p className="mt-1 rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-foreground">
+                Before testing <code>create_order</code> or <code>create_reservation</code>:{" "}
+                {!data.hasOpeningHours && "save Opening hours in Details & hours. "}
+                {!data.sampleDishName && "add at least one dish in Menu."}
+              </p>
+            )}
           </div>
 
           <div className="grid gap-3 rounded-xl border bg-background p-3 sm:grid-cols-[1fr_auto]">
