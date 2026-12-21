@@ -819,6 +819,7 @@ export type Database = {
           id: string
           order_id: string
           paid_at: string | null
+          payment_url: string | null
           restaurant_id: string
           status: string
           stripe_account_id: string | null
@@ -837,6 +838,7 @@ export type Database = {
           id?: string
           order_id: string
           paid_at?: string | null
+          payment_url?: string | null
           restaurant_id: string
           status?: string
           stripe_account_id?: string | null
@@ -854,6 +856,7 @@ export type Database = {
           id?: string
           order_id?: string
           paid_at?: string | null
+          payment_url?: string | null
           restaurant_id?: string
           status?: string
           stripe_account_id?: string | null

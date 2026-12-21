@@ -13,6 +13,7 @@ import {
   ReservationRulesForm,
   VoiceSettingsForm,
 } from "@/components/restaurant-settings-forms";
+import { AdminWebsiteEmbedPanel } from "@/components/admin-website-embed-panel";
 import { GhlIntegrationPanel } from "@/components/ghl-integration-panel";
 import { PayoutSetup } from "@/components/payout-setup";
 import { NotificationSettings } from "@/components/notification-settings";
@@ -34,6 +35,7 @@ const SETTINGS_TABS = new Set([
   "reservations",
   "voice",
   "phone",
+  "website",
   "payments",
   "subscription",
   "notifications",
@@ -85,7 +87,7 @@ function SettingsPage() {
     retry: false,
   });
   const isAdmin = Boolean(adminQuery.data);
-  const activeTab = tab === "phone" && !isAdmin ? "restaurant" : tab;
+  const activeTab = (tab === "phone" || tab === "website") && !isAdmin ? "restaurant" : tab;
   return (
     <>
       <PageHeading
@@ -106,6 +108,7 @@ function SettingsPage() {
           <TabsTrigger value="reservations">Reservations</TabsTrigger>
           <TabsTrigger value="voice">Receptionist</TabsTrigger>
           {isAdmin && <TabsTrigger value="phone">GoHighLevel</TabsTrigger>}
+          {isAdmin && <TabsTrigger value="website">Website</TabsTrigger>}
           <TabsTrigger value="payments">Payments</TabsTrigger>
           {role === "owner" && <TabsTrigger value="subscription">Package</TabsTrigger>}
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
@@ -135,6 +138,16 @@ function SettingsPage() {
         {isAdmin && (
           <SettingsCard value="phone" title="GoHighLevel integration">
             <GhlIntegrationPanel restaurantId={restaurant!.id} />
+          </SettingsCard>
+        )}
+        {isAdmin && (
+          <SettingsCard value="website" title="Website embed">
+            <AdminWebsiteEmbedPanel
+              restaurantId={restaurant!.id}
+              slug={restaurant!.slug}
+              reservationsEnabled={restaurant!.reservations_enabled}
+              aiPaused={restaurant!.ai_paused}
+            />
           </SettingsCard>
         )}
         <SettingsCard value="payments" title="Payouts to your bank">

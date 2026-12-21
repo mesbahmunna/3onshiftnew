@@ -6,7 +6,6 @@ import {
   ArrowRight,
   CalendarDays,
   Check,
-  ExternalLink,
   Globe,
   Lock,
   LogOut,
@@ -313,17 +312,12 @@ function StepCard({
     }
   }
 
-  const origin =
-    typeof window !== "undefined" && window.location.origin
-      ? window.location.origin
-      : PHONE_PUBLIC_ORIGIN;
   const widgetStatusQuery = useQuery({
     queryKey: ["website-ghl-widget", restaurant?.id],
     queryFn: () => getWebsiteGhlWidget({ data: { restaurantId: restaurant!.id } }),
     enabled: Boolean(restaurant?.id),
   });
   const widgetReady = Boolean(widgetStatusQuery.data?.ready);
-  const widgetSnippet = `<script src="${origin}/api/public/widget/embed.js?restaurant=${encodeURIComponent(restaurant!.slug)}" async></script>`;
 
   return (
     <section className="rounded-3xl border bg-card p-5 shadow-sm sm:p-7 lg:p-8">
@@ -370,26 +364,19 @@ function StepCard({
             <h3 className="mb-4 font-sans text-lg font-semibold">Website Chat &amp; Talk Widget</h3>
             {websiteGate.allowed ? (
               widgetReady ? (
-                <div className="space-y-3 rounded-2xl border bg-muted/30 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-sm font-medium">
-                      <Globe className="size-4 text-primary" />
-                      Add 3onShift Chat &amp; Voice Widget to your website
-                    </div>
-                    <Button asChild variant="outline" size="sm" className="rounded-full">
-                      <Link to="/website">
-                        Open Website page <ExternalLink className="size-3.5" />
-                      </Link>
-                    </Button>
+                <div className="rounded-2xl border bg-muted/30 p-4 text-sm text-foreground">
+                  <div className="flex items-center gap-2 font-medium">
+                    <Globe className="size-4 text-primary" />
+                    Website Chat &amp; Voice Widget is active for {restaurant!.name}.
                   </div>
-                  <pre className="overflow-x-auto rounded-xl border bg-background p-3 text-xs">
-                    <code>{widgetSnippet}</code>
-                  </pre>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Your account team manages and supplies your website embed script.
+                  </p>
                 </div>
               ) : (
                 <div className="rounded-2xl border border-dashed bg-muted/20 p-4 text-sm text-muted-foreground">
-                  Our team is setting up your website chat &amp; voice widget. Once activated, your
-                  embed code will appear on the Website page.
+                  Our team is setting up your website chat &amp; voice widget and will add it to
+                  your website once activated.
                 </div>
               )
             ) : (

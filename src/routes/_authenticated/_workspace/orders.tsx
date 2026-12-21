@@ -6,6 +6,8 @@ import {
   Check,
   ChevronRight,
   CircleDot,
+  Copy,
+  LoaderCircle,
   MessageSquareText,
   Plus,
   Printer,
@@ -44,7 +46,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { useServiceRealtime } from "@/hooks/use-service-realtime";
 import { formatAud, formatDateTime } from "@/lib/format";
 import { paymentBadge } from "@/lib/order-payment-rules";
-import { createTestOrder, getOrders, updateOrderStatus } from "@/lib/service.functions";
+import {
+  copyOrderPaymentLink,
+  createTestOrder,
+  getOrders,
+  updateOrderStatus,
+} from "@/lib/service.functions";
 import { getMenu } from "@/lib/menu.functions";
 
 type Order = Awaited<ReturnType<typeof getOrders>>[number];
@@ -138,12 +145,12 @@ function OrdersPage() {
                 key={order.id}
                 className={`rounded-2xl border bg-card p-5 transition ${selected?.id === order.id ? "border-primary ring-2 ring-primary/10" : ""}`}
               >
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(order.id)}
-                  className="flex w-full items-start justify-between gap-4 text-left"
-                >
-                  <div>
+                <div className="flex items-start justify-between gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(order.id)}
+                    className="flex-1 text-left"
+                  >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold">{order.order_number}</span>
                       <Badge variant="outline">{order.order_type}</Badge>
@@ -161,13 +168,15 @@ function OrdersPage() {
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       Received {formatDateTime(order.created_at, restaurant!.timezone)}
                     </p>
-                  </div>
-                  <div className="text-right">
+                  </button>
+                  <div className="flex flex-col items-end text-right">
                     <p className="font-display text-2xl">{formatAud(order.total_cents)}</p>
-                    <StatusBadge status={order.status} />
-                    <PaymentBadgeLabel order={order} />
+                    <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5">
+                      <StatusBadge status={order.status} />
+                      <PaymentBadgeLabel order={order} restaurantId={restaurant!.id} />
+                    </div>
                   </div>
-                </button>
+                </div>
                 <div className="mt-4 space-y-2 border-t pt-4">
                   {order.items.map((item) => (
                     <div key={item.id} className="flex justify-between gap-4 text-sm">
@@ -396,7 +405,9 @@ function OrdersPage() {
   );
 }
 
-function PaymentBadgeLabel({ order }: { order: Order }) {
+function PaymentBadgeLabel({ order, restaurantId }: { order: Order; restaurantId: string }) {
+  const [copying, setCopying] = useState(false);
+  const [copied, setCopied] = useState(false);
   // Test orders never get a payment link, so a payment label would only mislead.
   if (order.source === "test") return null;
   const badge = paymentBadge(order);
@@ -406,21 +417,58 @@ function PaymentBadgeLabel({ order }: { order: Order }) {
       : badge.tone === "waiting"
         ? "border-warning/40 bg-warning/10"
         : "text-muted-foreground";
+
+  async function handleCopyPaymentLink() {
+    if (copying) return;
+    setCopying(true);
+    try {
+      const { url } = await copyOrderPaymentLink({
+        data: { orderId: order.id, restaurantId },
+      });
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      toast.success("Payment link copied");
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not copy payment link");
+    } finally {
+      setCopying(false);
+    }
+  }
+
   return (
-    <Badge variant="outline" className={`ml-2 mt-2 ${tone}`}>
-      {badge.label}
-    </Badge>
+    <span className="inline-flex items-center gap-1">
+      <Badge variant="outline" className={tone}>
+        {badge.label}
+      </Badge>
+      {badge.label === "Payment link sent" && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-6 rounded-md text-muted-foreground hover:text-foreground"
+          title="Copy payment link"
+          aria-label="Copy payment link"
+          disabled={copying}
+          onClick={() => void handleCopyPaymentLink()}
+        >
+          {copying ? (
+            <LoaderCircle className="size-3.5 animate-spin" />
+          ) : copied ? (
+            <Check className="size-3.5 text-success" />
+          ) : (
+            <Copy className="size-3.5" />
+          )}
+        </Button>
+      )}
+    </span>
   );
 }
 
 function StatusBadge({ status }: { status: string }) {
   const variant =
     status === "cancelled" ? "destructive" : status === "completed" ? "secondary" : "default";
-  return (
-    <Badge className="mt-2" variant={variant}>
-      {status.replace("_", " ")}
-    </Badge>
-  );
+  return <Badge variant={variant}>{status.replace("_", " ")}</Badge>;
 }
 
 function TestOrderDialog({

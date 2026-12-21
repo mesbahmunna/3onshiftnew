@@ -12,6 +12,7 @@ import {
   SyncCallLogsButton,
 } from "@/components/call-recording-player";
 import { needsCallLogSync } from "@/lib/call-recording-rules";
+import { AdminWebsiteEmbedPanel } from "@/components/admin-website-embed-panel";
 import { GhlIntegrationPanel } from "@/components/ghl-integration-panel";
 import {
   AdminMenuTools,
@@ -163,6 +164,7 @@ function AdminRestaurantDetailPage() {
           <TabsTrigger value="menu">Menu ({data.menu.items.length})</TabsTrigger>
           <TabsTrigger value="reservations">Reservations</TabsTrigger>
           <TabsTrigger value="ghl">GoHighLevel</TabsTrigger>
+          <TabsTrigger value="website">Website</TabsTrigger>
           <TabsTrigger value="finance">Finance</TabsTrigger>
           <TabsTrigger value="team">Team ({data.team.length})</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
@@ -248,6 +250,15 @@ function AdminRestaurantDetailPage() {
 
         <TabsContent value="ghl">
           <GhlIntegrationPanel restaurantId={r.id} />
+        </TabsContent>
+
+        <TabsContent value="website">
+          <AdminWebsiteEmbedPanel
+            restaurantId={r.id}
+            slug={r.slug}
+            reservationsEnabled={r.reservations_enabled}
+            aiPaused={r.ai_paused}
+          />
         </TabsContent>
 
         <TabsContent value="team">

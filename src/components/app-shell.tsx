@@ -2,13 +2,10 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AudioLines,
   Bell,
   BookOpen,
   CalendarDays,
-  ChevronRight,
   ClipboardList,
-  Globe,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -35,8 +32,6 @@ const navigation = [
   { to: "/orders", label: "Live orders", icon: ClipboardList },
   { to: "/reservations", label: "Reservations", icon: CalendarDays },
   { to: "/menu", label: "Menu", icon: BookOpen },
-  { to: "/receptionist", label: "AI receptionist", icon: AudioLines },
-  { to: "/website", label: "Website widget", icon: Globe },
   { to: "/calls", label: "Call history", icon: PhoneCall },
   { to: "/notifications", label: "Notifications", icon: Bell },
   { to: "/finance", label: "Finance", icon: Wallet },
@@ -139,7 +134,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Icon className="size-[18px]" />
               {label}
               {to === "/reservations" && <NavPlanLockIcon service="reservations" />}
-              {to === "/website" && <NavPlanLockIcon service="website_widget" />}
             </Link>
           ))}
         {adminQuery.data && (
@@ -168,12 +162,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 : "Receptionist live"
               : "Setup mode"}
           </div>
-          <Link
-            to="/receptionist"
-            className="mt-3 flex items-center justify-between text-sm font-semibold text-sidebar-foreground"
-          >
-            Test a call <ChevronRight className="size-4" />
-          </Link>
         </div>
         <div className="flex items-center gap-3 rounded-xl px-2 py-2">
           <div className="flex size-9 items-center justify-center rounded-full bg-sidebar-accent text-xs font-bold uppercase text-sidebar-accent-foreground">

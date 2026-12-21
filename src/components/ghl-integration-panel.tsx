@@ -561,7 +561,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
           {whitelabelEmbedCode && (
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-muted-foreground">
-                Whitelabel Restaurant Embed Snippet (shown to restaurant owner on /website)
+                Whitelabel Restaurant Embed Snippet (admin-only — also available in the Website tab)
               </Label>
               <pre className="overflow-x-auto rounded-lg border bg-background p-3 font-mono text-xs">
                 {whitelabelEmbedCode}

@@ -81,6 +81,30 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     return order;
   });
 
+export const copyOrderPaymentLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      orderId: z.string().uuid(),
+      restaurantId: z.string().uuid(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { readAdminLevel } = await import("@/lib/admin-audit.server");
+    const isAdmin = Boolean(await readAdminLevel(context.userId));
+    if (!isAdmin) {
+      const { data: isMember, error } = await context.supabase.rpc("has_restaurant_role", {
+        _restaurant_id: data.restaurantId,
+        _roles: ["owner", "staff"],
+      });
+      if (error || isMember !== true) {
+        throw new Error("You do not have access to this restaurant.");
+      }
+    }
+    const { getOrderPaymentLinkForStaff } = await import("@/lib/order-payments.server");
+    return getOrderPaymentLinkForStaff(data.orderId, data.restaurantId);
+  });
+
 export const getReservations = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(restaurantInput)
