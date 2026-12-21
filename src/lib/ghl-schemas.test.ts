@@ -81,6 +81,35 @@ describe("GHL Custom Action Zod schemas", () => {
     });
 
     expect(
+      ghlAvailabilitySchema.parse({
+        mode: "",
+        order_type: "",
+        requested_at: "",
+        date: "",
+        party_size: 0,
+      }),
+    ).toEqual({
+      mode: "order",
+      order_type: "pickup",
+      requested_at: null,
+    });
+
+    expect(
+      ghlAvailabilitySchema.parse({
+        mode: "",
+        order_type: "",
+        requested_at: "",
+        date: "2026-12-25",
+        party_size: 0,
+      }),
+    ).toEqual({
+      mode: "reservation",
+      date: "2026-12-25",
+      party_size: 2,
+      seating_area_id: undefined,
+    });
+
+    expect(
       ghlReservationSchema.parse({
         customer_name: "Sam",
         customer_phone: "0412345678",

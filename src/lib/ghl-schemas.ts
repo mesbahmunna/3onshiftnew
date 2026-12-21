@@ -122,7 +122,7 @@ const ghlOrderItemSchema = z.object({
   notes: blankToUndefined(z.string().trim().max(500)),
 });
 
-export const ghlAvailabilitySchema = z.discriminatedUnion("mode", [
+const rawGhlAvailabilitySchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("order"),
     order_type: z.enum(["pickup", "delivery"]),
@@ -135,6 +135,29 @@ export const ghlAvailabilitySchema = z.discriminatedUnion("mode", [
     seating_area_id: blankToUndefined(z.string().uuid()),
   }),
 ]);
+
+export const ghlAvailabilitySchema = z.preprocess((raw) => {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const obj = { ...(raw as Record<string, unknown>) };
+  const rawMode = typeof obj["mode"] === "string" ? obj["mode"].trim().toLowerCase() : "";
+  const rawDate = typeof obj["date"] === "string" ? obj["date"].trim() : "";
+
+  if (!rawMode) {
+    obj["mode"] = rawDate ? "reservation" : "order";
+  } else {
+    obj["mode"] = rawMode;
+  }
+
+  const rawOrderType =
+    typeof obj["order_type"] === "string" ? obj["order_type"].trim().toLowerCase() : "";
+  if (obj["mode"] === "order") {
+    obj["order_type"] = rawOrderType || "pickup";
+  }
+  if (obj["mode"] === "reservation" && (obj["party_size"] === 0 || obj["party_size"] === "0")) {
+    obj["party_size"] = undefined;
+  }
+  return obj;
+}, rawGhlAvailabilitySchema);
 
 export const ghlOrderSchema = z.object({
   order_type: z.enum(["pickup", "delivery"]),
