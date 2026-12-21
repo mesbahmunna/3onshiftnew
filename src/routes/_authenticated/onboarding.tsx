@@ -16,9 +16,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Brand } from "@/components/brand";
+import { GhlIntegrationPanel } from "@/components/ghl-integration-panel";
 import { GooglePlaceSearch } from "@/components/google-place-search";
 import { PlanUpgradeBanner, useServiceGate } from "@/components/plan-feature-gate";
-import { SimplePhoneSetup } from "@/components/simple-phone-setup";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useRestaurant, WorkspaceError, WorkspaceLoading } from "@/components/restaurant-provider";
@@ -62,7 +62,7 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
   component: OnboardingPage,
 });
 
-const steps = ["Restaurant & hours", "Your menu", "Rules & channels", "Phone number"];
+const steps = ["Restaurant & hours", "Your menu", "Rules & channels", "GoHighLevel"];
 
 async function applyGooglePlaceToRestaurant(restaurantId: string, place: ParsedGooglePlace) {
   await updateRestaurant({
@@ -256,13 +256,13 @@ function StepCard({
     "Find your restaurant & confirm details",
     "Build the menu your callers hear",
     "Set service rules, channels & receptionist",
-    "Select your phone number",
+    "Connect GoHighLevel & go live",
   ];
   const descriptions = [
     "Auto-fill from Google Maps or review the details and hours your receptionist uses on every call.",
     "Add sections, dishes, prices and choices. You can edit these at any time.",
     "Configure pickup, delivery, your AI voice, and any website or booking tools included in your package.",
-    "Choose how guests call you and activate an Australian AI number. You can finish forwarding setup anytime in Settings.",
+    "Connect your GoHighLevel sub-account for phone calls, SMS, and web widgets—or finish now and set it up anytime in Settings.",
   ];
 
   async function handlePlaceAutoFill(place: ParsedGooglePlace) {
@@ -400,7 +400,7 @@ function StepCard({
           </div>
         </div>
       )}
-      {step === 4 && <SimplePhoneSetup />}
+      {step === 4 && <GhlIntegrationPanel restaurantId={restaurant!.id} />}
       <div className="mt-8 flex items-center justify-between border-t pt-6">
         <Button variant="ghost" onClick={onBack} disabled={step === 1}>
           <ArrowLeft /> Back

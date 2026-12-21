@@ -42,6 +42,12 @@ describe("filterAdminRestaurants", () => {
     expect(filterAdminRestaurants(sample, { status: "paused" })).toHaveLength(1);
     expect(filterAdminRestaurants(sample, { status: "no_phone" })).toHaveLength(1);
     expect(filterAdminRestaurants(sample, { status: "setup" })).toHaveLength(1);
+    expect(
+      filterAdminRestaurants(
+        sample.map((row, i) => ({ ...row, ghlConnected: i === 0 })),
+        { status: "no_ghl" },
+      ),
+    ).toHaveLength(1);
   });
 });
 
@@ -115,6 +121,22 @@ describe("setupChecklist", () => {
       "Address",
       "Menu",
       "AI number",
+    ]);
+
+    const ghlSteps = setupChecklist({
+      hasDetails: true,
+      hoursDays: 7,
+      menuItems: 2,
+      hasNumber: false,
+      hasGhl: true,
+      hadPhoneCall: false,
+      isLive: false,
+    });
+    expect(ghlSteps.filter((step) => step.done).map((step) => step.label)).toEqual([
+      "Address",
+      "Opening hours",
+      "Menu",
+      "GoHighLevel",
     ]);
   });
 });

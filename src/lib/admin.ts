@@ -1,6 +1,6 @@
 import { AUSTRALIAN_STATES, STATE_TIMEZONES } from "@/lib/format";
 
-export type AdminRestaurantFilter = "all" | "live" | "paused" | "setup" | "no_phone";
+export type AdminRestaurantFilter = "all" | "live" | "paused" | "setup" | "no_phone" | "no_ghl";
 
 export function filterAdminRestaurants<
   T extends {
@@ -10,6 +10,7 @@ export function filterAdminRestaurants<
     postcode: string;
     slug: string;
     phone_number: string | null;
+    ghlConnected?: boolean;
     is_live: boolean;
     ai_paused: boolean;
     payoutState?: string;
@@ -36,6 +37,7 @@ export function filterAdminRestaurants<
     if (status === "paused" && !row.ai_paused) return false;
     if (status === "setup" && row.is_live) return false;
     if (status === "no_phone" && Boolean(row.phone_number)) return false;
+    if (status === "no_ghl" && Boolean(row.ghlConnected)) return false;
 
     if (!q) return true;
     const haystack = [row.name, row.suburb, row.postcode, row.slug, row.phone_number ?? ""]
@@ -247,12 +249,15 @@ export type SetupFacts = {
 };
 
 /** What a restaurant needs before it can take real calls, in order. */
-export function setupChecklist(facts: SetupFacts): { label: string; done: boolean }[] {
+export function setupChecklist(facts: SetupFacts & { hasGhl?: boolean }): { label: string; done: boolean }[] {
   return [
     { label: "Address", done: facts.hasDetails },
     { label: "Opening hours", done: facts.hoursDays > 0 },
     { label: "Menu", done: facts.menuItems > 0 },
-    { label: "AI number", done: facts.hasNumber },
+    {
+      label: facts.hasGhl !== undefined ? "GoHighLevel" : "AI number",
+      done: facts.hasGhl !== undefined ? facts.hasGhl : facts.hasNumber,
+    },
     { label: "First real call", done: facts.hadPhoneCall },
     { label: "Live", done: facts.isLive },
   ];

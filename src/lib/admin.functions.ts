@@ -56,6 +56,7 @@ export const listAdminRestaurants = createServerFn({ method: "GET" })
       { data: profiles },
       stats,
       { data: payoutAccounts },
+      { data: ghlRows },
       usersRes,
     ] = await Promise.all([
       db.from("restaurants").select("*").order("created_at", { ascending: false }),
@@ -63,6 +64,7 @@ export const listAdminRestaurants = createServerFn({ method: "GET" })
       db.from("profiles").select("id, display_name"),
       db.rpc("admin_restaurant_stats"),
       db.from("restaurant_payout_accounts").select("*"),
+      db.from("restaurant_ghl_integrations").select("restaurant_id, enabled, api_key_prefix, web_widget_id"),
       db.auth.admin.listUsers({ page: 1, perPage: 500 }),
     ]);
     if (error) throw new Error(error.message);
@@ -71,6 +73,7 @@ export const listAdminRestaurants = createServerFn({ method: "GET" })
     const authEmails = new Map((usersRes.data?.users ?? []).map((u) => [u.id, u.email ?? ""]));
     const profileNames = new Map((profiles ?? []).map((p) => [p.id, p.display_name ?? ""]));
     const statsById = new Map(stats.data.map((row) => [row.restaurant_id, row]));
+    const ghlByRestaurantId = new Map((ghlRows ?? []).map((row) => [row.restaurant_id, row]));
 
     return restaurants.map((r) => {
       const ownerRole =
@@ -78,6 +81,8 @@ export const listAdminRestaurants = createServerFn({ method: "GET" })
         roles?.find((role) => role.restaurant_id === r.id);
       const ownerId = ownerRole?.user_id ?? r.created_by;
       const facts = statsById.get(r.id);
+      const ghl = ghlByRestaurantId.get(r.id);
+      const ghlConnected = Boolean(ghl?.enabled && ghl?.api_key_prefix);
       // The live payout account decides the status; the test one is shown only when it is all there is.
       const accounts = (payoutAccounts ?? []).filter((row) => row.restaurant_id === r.id);
       const account = accounts.find((row) => row.environment === "live") ?? accounts[0] ?? null;
@@ -88,6 +93,8 @@ export const listAdminRestaurants = createServerFn({ method: "GET" })
           .pop() ?? null;
       return {
         ...r,
+        ghlConnected,
+        ghlHasWidget: Boolean(ghl?.web_widget_id),
         ownerEmail: authEmails.get(ownerId) ?? "",
         ownerName: profileNames.get(ownerId) ?? "",
         menuCount: facts?.menu_items ?? 0,
@@ -99,6 +106,7 @@ export const listAdminRestaurants = createServerFn({ method: "GET" })
           hoursDays: facts?.hours_days ?? 0,
           menuItems: facts?.menu_items ?? 0,
           hasNumber: Boolean(r.phone_number),
+          hasGhl: ghlConnected,
           hadPhoneCall: Boolean(facts?.first_phone_call_at),
           isLive: r.is_live,
         }),
@@ -325,6 +333,7 @@ export const getAdminRestaurantDetail = createServerFn({ method: "GET" })
       { data: orders },
       { data: reservations },
       { data: callbacks },
+      { data: ghlRow },
       usersRes,
     ] = await Promise.all([
       db.from("restaurants").select("*").eq("id", id).single(),
@@ -360,6 +369,11 @@ export const getAdminRestaurantDetail = createServerFn({ method: "GET" })
         .eq("restaurant_id", id)
         .order("created_at", { ascending: false })
         .limit(25),
+      db
+        .from("restaurant_ghl_integrations")
+        .select("enabled, api_key_prefix")
+        .eq("restaurant_id", id)
+        .maybeSingle(),
       db.auth.admin.listUsers({ page: 1, perPage: 500 }),
     ]);
 
@@ -399,6 +413,7 @@ export const getAdminRestaurantDetail = createServerFn({ method: "GET" })
       })),
       phoneSetup,
       providerRecord,
+      ghlConnected: Boolean(ghlRow?.enabled && ghlRow?.api_key_prefix),
       calls: calls ?? [],
       orders: orders ?? [],
       reservations: reservations ?? [],

@@ -100,7 +100,7 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
       restaurantId: z.string().uuid(),
       enabled: z.boolean(),
       outboundWebhookUrl: z.string().trim().max(500),
-      sendTwilioSms: z.boolean(),
+      sendTwilioSms: z.boolean().default(false),
       webWidgetInput: z.string().trim().max(2000).default(""),
       webWidgetScriptUrl: z.string().trim().max(500).optional(),
       webChannelMode: z.enum(["ghl", "native"]).default("ghl"),

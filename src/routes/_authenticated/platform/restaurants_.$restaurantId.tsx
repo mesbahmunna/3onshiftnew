@@ -3,7 +3,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, LoaderCircle, MapPin, Plus, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { TypedConfirmDialog } from "@/components/admin-confirm";
 import { AdminHistoryList } from "@/components/admin-history-list";
 import { AdminNotes } from "@/components/admin-notes";
 import { AdminAiTraining } from "@/components/admin-ai-training";
@@ -31,11 +30,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  adminAssignPhoneNumber,
   adminDeleteMenuItem,
   adminDeleteMenuSection,
   adminDeleteRestaurant,
-  adminReleasePhoneNumber,
   adminRemoveRestaurantRole,
   adminSaveDeliveryAreas,
   adminSaveMenuItem,
@@ -47,18 +44,12 @@ import {
   getAdminAccess,
   getAdminRestaurantDetail,
   listAdminRestaurants,
-  listAdminTwilioInventory,
   listAdminUsers,
 } from "@/lib/admin.functions";
-import {
-  adminSetRestaurantCallQuality,
-  adminSetRestaurantPackage,
-} from "@/lib/admin-billing.functions";
-import { CALL_QUALITIES, CALL_QUALITY_LABELS, type CallQuality } from "@/lib/call-quality";
+import { adminSetRestaurantPackage } from "@/lib/admin-billing.functions";
 import { adminCan } from "@/lib/admin";
 import type { SubscriptionPlanId } from "@/lib/subscription-rules";
 import { AUSTRALIAN_STATES, DAYS, STATE_TIMEZONES, formatAud, formatDateTime } from "@/lib/format";
-import { formatAuNumber } from "@/lib/phone-rules";
 import type { ParsedGooglePlace } from "@/lib/places";
 
 export const Route = createFileRoute("/_authenticated/platform/restaurants_/$restaurantId")({
@@ -149,7 +140,7 @@ function AdminRestaurantDetailPage() {
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">{r.name}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {[r.suburb, r.state, r.postcode].filter(Boolean).join(" ") || "No address"} ·{" "}
-            {r.phone_number ? formatAuNumber(r.phone_number) : "No AI phone"} ·{" "}
+            {data.ghlConnected ? "GHL Connected" : "GHL Setup Needed"} ·{" "}
             {r.is_live ? "Live" : "Setup"} {r.ai_paused ? "(AI paused)" : ""}
           </p>
         </div>
@@ -165,7 +156,6 @@ function AdminRestaurantDetailPage() {
           <TabsTrigger value="training">AI training</TabsTrigger>
           <TabsTrigger value="menu">Menu ({data.menu.items.length})</TabsTrigger>
           <TabsTrigger value="reservations">Reservations</TabsTrigger>
-          <TabsTrigger value="phone">Phone</TabsTrigger>
           <TabsTrigger value="ghl">GoHighLevel</TabsTrigger>
           <TabsTrigger value="finance">Finance</TabsTrigger>
           <TabsTrigger value="team">Team ({data.team.length})</TabsTrigger>
@@ -233,15 +223,6 @@ function AdminRestaurantDetailPage() {
           <AdminPayoutTab
             restaurantId={r.id}
             canSeeFinance={adminCan(pageAccess.data?.level ?? "support", "finance")}
-          />
-        </TabsContent>
-
-        <TabsContent value="phone">
-          <AdminPhoneTab
-            restaurant={r}
-            phoneSetup={data.phoneSetup}
-            providerRecord={data.providerRecord}
-            onChanged={reload}
           />
         </TabsContent>
 
@@ -323,21 +304,6 @@ function OverviewTab({
       toast.success("Package updated");
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Could not update package"),
-  });
-
-  const callQualityMutation = useMutation({
-    mutationFn: (callQuality: CallQuality) =>
-      adminSetRestaurantCallQuality({ data: { restaurantId: restaurant.id, callQuality } }),
-    onSuccess: async (res) => {
-      if ("error" in res) {
-        toast.error(res.error);
-        return;
-      }
-      await onUpdated();
-      toast.success("Call quality updated");
-    },
-    onError: (err) =>
-      toast.error(err instanceof Error ? err.message : "Could not update call quality"),
   });
 
   const patchMutation = useMutation({
@@ -436,30 +402,6 @@ function OverviewTab({
               <option value="complete">Complete</option>
             </select>
           </div>
-          <div className="flex items-center justify-between gap-3 rounded-xl border p-4 text-sm sm:col-span-3">
-            <div>
-              <Label htmlFor="admin-call-quality-select">Call quality</Label>
-              <p className="text-xs text-muted-foreground">
-                Phone and Website Talk answers use GPT-5.4 mini. Premium keeps the Google phone voice;
-                Economy uses Polly where available. GPT Live (test) sends phone calls through the phone
-                bridge once it is set up, and otherwise behaves like Premium. Website Talk speech and
-                text chat are unchanged. Applies to the next call.
-              </p>
-            </div>
-            <select
-              id="admin-call-quality-select"
-              className="h-9 rounded-md border bg-background px-2.5 text-sm"
-              disabled={!canManagePackages || callQualityMutation.isPending}
-              value={restaurant.call_quality}
-              onChange={(e) => callQualityMutation.mutate(e.target.value as CallQuality)}
-            >
-              {CALL_QUALITIES.map((q) => (
-                <option key={q} value={q}>
-                  {CALL_QUALITY_LABELS[q]}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
       </section>
 
@@ -467,9 +409,8 @@ function OverviewTab({
         <section className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-6">
           <h2 className="text-base font-semibold text-destructive">Danger zone</h2>
           <p className="text-xs text-muted-foreground">
-            Deleting a restaurant permanently removes its menu, orders, reservations, and releases
-            any assigned phone number back to the pool. Type <strong>{restaurant.name}</strong> to
-            confirm.
+            Deleting a restaurant permanently removes its menu, orders, reservations, and
+            GoHighLevel integration settings. Type <strong>{restaurant.name}</strong> to confirm.
           </p>
           <div className="flex flex-wrap gap-2">
             <Input
@@ -1173,117 +1114,6 @@ function AdminMenuTab({
           </div>
         );
       })}
-    </div>
-  );
-}
-
-function AdminPhoneTab({
-  restaurant,
-  phoneSetup,
-  onChanged,
-}: {
-  restaurant: DetailData["restaurant"];
-  phoneSetup: DetailData["phoneSetup"];
-  providerRecord: DetailData["providerRecord"];
-  onChanged: () => Promise<void>;
-}) {
-  const inventoryQuery = useQuery({
-    queryKey: ["admin-twilio-inventory"],
-    queryFn: () => listAdminTwilioInventory(),
-  });
-  const [selectedNumber, setSelectedNumber] = useState("");
-  const [confirmRelease, setConfirmRelease] = useState(false);
-
-  const assignMutation = useMutation({
-    mutationFn: () =>
-      adminAssignPhoneNumber({
-        data: { restaurantId: restaurant.id, phoneNumber: selectedNumber },
-      }),
-    onSuccess: async () => {
-      setSelectedNumber("");
-      await onChanged();
-      await inventoryQuery.refetch();
-      toast.success("Phone number assigned");
-    },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not assign number"),
-  });
-
-  const releaseMutation = useMutation({
-    mutationFn: () => adminReleasePhoneNumber({ data: { restaurantId: restaurant.id } }),
-    onSuccess: async () => {
-      setConfirmRelease(false);
-      await onChanged();
-      await inventoryQuery.refetch();
-      toast.success("Phone number released");
-    },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not release"),
-  });
-
-  const freeNumbers = (inventoryQuery.data?.numbers ?? []).filter((n) => !n.assignedRestaurantId);
-
-  return (
-    <div className="space-y-6 rounded-2xl border bg-card p-6 text-sm">
-      <div>
-        <h3 className="text-base font-semibold">Assigned AI phone number</h3>
-        {restaurant.phone_number ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-            <div>
-              <p className="text-lg font-semibold">{formatAuNumber(restaurant.phone_number)}</p>
-              <p className="text-xs text-muted-foreground">
-                Choice: {phoneSetup?.number_choice ?? "keep"} · Existing:{" "}
-                {phoneSetup?.existing_number || restaurant.phone || "—"}
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={releaseMutation.isPending}
-              onClick={() => setConfirmRelease(true)}
-            >
-              Release number
-            </Button>
-            <TypedConfirmDialog
-              open={confirmRelease}
-              onOpenChange={setConfirmRelease}
-              title="Release this AI number"
-              description={`Calls to ${formatAuNumber(restaurant.phone_number)} will stop reaching ${restaurant.name} straight away.`}
-              confirmText={restaurant.name}
-              actionLabel="Release number"
-              pending={releaseMutation.isPending}
-              onConfirm={() => releaseMutation.mutate()}
-            />
-          </div>
-        ) : (
-          <p className="mt-2 text-muted-foreground">No AI phone number assigned yet.</p>
-        )}
-      </div>
-
-      <div className="border-t pt-5">
-        <h3 className="text-base font-semibold">Assign available Twilio number</h3>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <select
-            aria-label="Available Twilio numbers"
-            className="h-10 min-w-60 rounded-md border bg-background px-3 text-sm"
-            value={selectedNumber}
-            onChange={(e) => setSelectedNumber(e.target.value)}
-          >
-            <option value="">Choose free number…</option>
-            {freeNumbers.map((n) => (
-              <option key={n.sid} value={n.phoneNumber}>
-                {formatAuNumber(n.phoneNumber)}
-              </option>
-            ))}
-          </select>
-          <Button
-            type="button"
-            disabled={!selectedNumber || assignMutation.isPending}
-            onClick={() => assignMutation.mutate()}
-          >
-            {assignMutation.isPending && <LoaderCircle className="animate-spin" />}
-            Assign &amp; configure webhook
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }

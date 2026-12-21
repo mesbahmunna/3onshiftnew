@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { LoaderCircle, MapPin, PhoneCall, Sparkles } from "lucide-react";
+import { LoaderCircle, MapPin, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { PlatformSettingsPanel } from "@/components/admin-platform-settings";
 import { Button } from "@/components/ui/button";
@@ -119,35 +119,6 @@ function AdminSettingsPage() {
       <section className="rounded-2xl border bg-card p-6 text-sm leading-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-semibold">
-            <PhoneCall className="size-4 text-primary" /> Twilio Voice &amp; SMS
-          </h2>
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-              s.twilio.connected && s.twilio.signing
-                ? "bg-primary/10 text-primary"
-                : "bg-destructive/10 text-destructive"
-            }`}
-          >
-            {s.twilio.connected && s.twilio.signing ? "Connected & signed" : "Check secrets"}
-          </span>
-        </div>
-        <dl className="mt-3 grid gap-2 sm:grid-cols-2">
-          <div>
-            <dt className="text-xs text-muted-foreground">Expected voice webhook URL</dt>
-            <dd className="font-mono text-xs">{s.expectedVoiceUrl}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Webhook signature verification</dt>
-            <dd className="text-xs">
-              {s.twilio.signing ? "TWILIO_AUTH_TOKEN present" : "Missing TWILIO_AUTH_TOKEN"}
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="rounded-2xl border bg-card p-6 text-sm leading-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
             <Sparkles className="size-4 text-primary" /> Direct AI Providers
           </h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -176,15 +147,11 @@ function AdminSettingsPage() {
           <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">
             {s.receptionistModel}
           </code>{" "}
-          (Premium calls, website chat and Talk; phone voice Google Chirp3-HD) · Economy call
-          model:{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">
-            {s.economyCallModel}
-          </code>{" "}
-          (phone voice Amazon Polly Neural where the language has one) · Menu &amp; prompt model:{" "}
+          (Website test calls &amp; fallback chat) · Menu &amp; prompt model:{" "}
           <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">
             {s.geminiModel}
           </code>
+          . Phone numbers, Voice AI calls, and customer SMS are managed in GoHighLevel sub-accounts.
         </p>
       </section>
     </div>

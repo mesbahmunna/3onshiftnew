@@ -12,12 +12,9 @@ import {
   ReservationRulesForm,
   VoiceSettingsForm,
 } from "@/components/restaurant-settings-forms";
-import { PhoneSetup } from "@/components/phone-setup";
 import { GhlIntegrationPanel } from "@/components/ghl-integration-panel";
-import { CallRecordingSettings } from "@/components/call-recording-settings";
 import { PayoutSetup } from "@/components/payout-setup";
 import { NotificationSettings } from "@/components/notification-settings";
-import { CustomerMessagesSettings } from "@/components/customer-messages-settings";
 import { KitchenPrinterSettings } from "@/components/kitchen-printer-settings";
 import { OpeningHoursEditor } from "@/components/opening-hours-editor";
 import { ReservationSettingsTools } from "@/components/reservation-settings-tools";
@@ -44,7 +41,14 @@ const SETTINGS_TABS = new Set([
 export const Route = createFileRoute("/_authenticated/_workspace/settings")({
   validateSearch: (search: Record<string, unknown>) => {
     const raw = typeof search["tab"] === "string" ? search["tab"] : "restaurant";
-    const normalized = raw === "rules" ? "reservations" : raw === "plan" || raw === "package" ? "subscription" : raw;
+    const normalized =
+      raw === "rules"
+        ? "reservations"
+        : raw === "plan" || raw === "package"
+          ? "subscription"
+          : raw === "ghl"
+            ? "phone"
+            : raw;
     const tab = SETTINGS_TABS.has(normalized) ? normalized : "restaurant";
     return { tab };
   },
@@ -91,7 +95,7 @@ function SettingsPage() {
           <TabsTrigger value="printer">Kitchen printer</TabsTrigger>
           <TabsTrigger value="reservations">Reservations</TabsTrigger>
           <TabsTrigger value="voice">Receptionist</TabsTrigger>
-          <TabsTrigger value="phone">Phone</TabsTrigger>
+          <TabsTrigger value="phone">GoHighLevel</TabsTrigger>
           <TabsTrigger value="payments">Payments</TabsTrigger>
           {role === "owner" && <TabsTrigger value="subscription">Package</TabsTrigger>}
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
@@ -105,7 +109,6 @@ function SettingsPage() {
         </SettingsCard>
         <SettingsCard value="ordering" title="Pickup and delivery rules">
           <OrderingRulesForm />
-          <CustomerMessagesSettings />
         </SettingsCard>
         <SettingsCard value="printer" title="Kitchen printer">
           <KitchenPrinterSettings />
@@ -119,12 +122,8 @@ function SettingsPage() {
         <SettingsCard value="voice" title="AI receptionist">
           <VoiceSettingsForm />
         </SettingsCard>
-        <SettingsCard value="phone" title="Phone setup">
-          <PhoneSetup />
-          <CallRecordingSettings />
-          <div className="mt-6">
-            <GhlIntegrationPanel restaurantId={useRestaurant().restaurant!.id} />
-          </div>
+        <SettingsCard value="phone" title="GoHighLevel integration">
+          <GhlIntegrationPanel restaurantId={useRestaurant().restaurant!.id} />
         </SettingsCard>
         <SettingsCard value="payments" title="Payouts to your bank">
           <PayoutSetup />

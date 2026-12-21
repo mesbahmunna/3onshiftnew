@@ -152,7 +152,7 @@ export const getAdminRestaurantExtras = createServerFn({ method: "GET" })
     const { db } = await requireAdminAccess(context.userId);
     const id = data.restaurantId;
     const today = new Date().toISOString().slice(0, 10);
-    const [{ data: restaurant }, stats, payouts, areas, dates] = await Promise.all([
+    const [{ data: restaurant }, stats, payouts, areas, dates, { data: ghl }] = await Promise.all([
       db
         .from("restaurants")
         .select("address_line1, suburb, phone_number, is_live")
@@ -167,15 +167,22 @@ export const getAdminRestaurantExtras = createServerFn({ method: "GET" })
         .eq("restaurant_id", id)
         .gte("date", today)
         .order("date"),
+      db
+        .from("restaurant_ghl_integrations")
+        .select("enabled, api_key_prefix")
+        .eq("restaurant_id", id)
+        .maybeSingle(),
     ]);
     if (!restaurant || stats.error) throw new Error("Could not load this restaurant");
     const facts = stats.data.find((row) => row.restaurant_id === id);
+    const hasGhl = Boolean(ghl?.enabled && ghl?.api_key_prefix);
     return {
       checklist: setupChecklist({
         hasDetails: Boolean(restaurant.address_line1.trim() && restaurant.suburb.trim()),
         hoursDays: facts?.hours_days ?? 0,
         menuItems: facts?.menu_items ?? 0,
         hasNumber: Boolean(restaurant.phone_number),
+        hasGhl,
         hadPhoneCall: Boolean(facts?.first_phone_call_at),
         isLive: restaurant.is_live,
       }),

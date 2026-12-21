@@ -205,7 +205,6 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const [curlChannel, setCurlChannel] = useState<GhlChannel>("phone");
   const [draftEnabled, setDraftEnabled] = useState<boolean | null>(null);
   const [draftWebhookUrl, setDraftWebhookUrl] = useState<string | null>(null);
-  const [draftSendTwilioSms, setDraftSendTwilioSms] = useState<boolean | null>(null);
   const [draftWebWidgetInput, setDraftWebWidgetInput] = useState<string | null>(null);
   const [draftWebChannelMode, setDraftWebChannelMode] = useState<GhlWebChannelMode | null>(null);
   const [copiedChecklist, setCopiedChecklist] = useState(false);
@@ -218,7 +217,6 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const data = query.data;
   const enabled = draftEnabled ?? data?.enabled ?? false;
   const outboundWebhookUrl = draftWebhookUrl ?? data?.outboundWebhookUrl ?? "";
-  const sendTwilioSms = draftSendTwilioSms ?? data?.sendTwilioSms ?? false;
   const webWidgetInput = draftWebWidgetInput ?? data?.webWidgetId ?? "";
   const webChannelMode = draftWebChannelMode ?? data?.webChannelMode ?? "ghl";
   const baseWidgetScriptUrl = data?.webWidgetScriptUrl || DEFAULT_GHL_WIDGET_SCRIPT_URL;
@@ -249,7 +247,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
           restaurantId,
           enabled,
           outboundWebhookUrl,
-          sendTwilioSms,
+          sendTwilioSms: false,
           webWidgetInput,
           webWidgetScriptUrl: baseWidgetScriptUrl,
           webChannelMode,
@@ -549,22 +547,6 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             and <strong>Message</strong> ={" "}
             <code className="rounded bg-muted px-1">{"{{inboundWebhookRequest.data.sms_text}}"}</code>.
           </p>
-        </div>
-
-        <div className="flex items-center justify-between gap-4 rounded-xl border p-3.5 text-sm">
-          <div>
-            <Label htmlFor={`ghl-twilio-sms-${restaurantId}`}>
-              Also send 3onShift Twilio SMS for GHL orders
-            </Label>
-            <p className="text-xs text-muted-foreground">
-              Keep off when your GHL sub-account texts the returned `payment_url` to customers.
-            </p>
-          </div>
-          <Switch
-            id={`ghl-twilio-sms-${restaurantId}`}
-            checked={sendTwilioSms}
-            onCheckedChange={(checked) => setDraftSendTwilioSms(checked)}
-          />
         </div>
 
         {(data.lastInboundAt || data.lastOutboundAt || data.lastOutboundError) && (

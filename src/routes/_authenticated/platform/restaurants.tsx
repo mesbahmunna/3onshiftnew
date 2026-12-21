@@ -41,7 +41,6 @@ import {
   listAdminUsers,
 } from "@/lib/admin.functions";
 import { AUSTRALIAN_STATES, formatDateTime } from "@/lib/format";
-import { formatAuNumber } from "@/lib/phone-rules";
 
 export const Route = createFileRoute("/_authenticated/platform/restaurants")({
   head: () => ({
@@ -68,7 +67,7 @@ const FILTER_TABS: Array<{ id: AdminRestaurantFilter; label: string }> = [
   { id: "live", label: "Live" },
   { id: "paused", label: "Paused" },
   { id: "setup", label: "In setup" },
-  { id: "no_phone", label: "No phone" },
+  { id: "no_ghl", label: "No GHL" },
 ];
 
 function AdminRestaurantsPage() {
@@ -133,7 +132,7 @@ function AdminRestaurantsPage() {
           "State",
           "Owner",
           "Owner email",
-          "AI number",
+          "GoHighLevel",
           "Live",
           "AI paused",
           "Setup steps done",
@@ -149,7 +148,7 @@ function AdminRestaurantsPage() {
           r.state,
           r.ownerName,
           r.ownerEmail,
-          r.phone_number ?? "",
+          r.ghlConnected ? "connected" : "not_set_up",
           r.is_live ? "yes" : "no",
           r.ai_paused ? "yes" : "no",
           `${r.checklist.filter((step) => step.done).length}/${r.checklist.length}`,
@@ -259,7 +258,7 @@ function AdminRestaurantsPage() {
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Restaurants</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">All restaurants</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Edit details, menus, phone numbers, and live availability for any venue.
+            Edit details, menus, GoHighLevel, and live availability for any venue.
           </p>
         </div>
         {canManagePackages && (
@@ -383,7 +382,7 @@ function AdminRestaurantsPage() {
                 </TableHead>
                 <TableHead>Restaurant</TableHead>
                 <TableHead>Owner</TableHead>
-                <TableHead>AI Phone</TableHead>
+                <TableHead>GoHighLevel</TableHead>
                 <TableHead>Live</TableHead>
                 <TableHead>AI Active</TableHead>
                 <TableHead>Activity</TableHead>
@@ -424,11 +423,13 @@ function AdminRestaurantsPage() {
                     <p className="text-muted-foreground">{r.ownerEmail || "—"}</p>
                   </TableCell>
                   <TableCell className="text-xs">
-                    {r.phone_number ? (
-                      <span className="font-medium">{formatAuNumber(r.phone_number)}</span>
+                    {r.ghlConnected ? (
+                      <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-medium text-primary">
+                        Connected
+                      </span>
                     ) : (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
-                        Unassigned
+                        Not set up
                       </span>
                     )}
                   </TableCell>
@@ -523,8 +524,8 @@ function AdminRestaurantsPage() {
           <DialogHeader>
             <DialogTitle>Delete restaurant</DialogTitle>
             <DialogDescription>
-              This permanently removes <strong>{deleteTarget?.name}</strong> and releases any
-              assigned phone number back to the pool. Type{" "}
+              This permanently removes <strong>{deleteTarget?.name}</strong> and its stored menus,
+              orders, reservations, and GoHighLevel configuration. Type{" "}
               <strong>{deleteTarget?.name}</strong> to confirm.
             </DialogDescription>
           </DialogHeader>
