@@ -785,7 +785,7 @@ export async function createGhlCallback(restaurant: Restaurant, rawBody: unknown
       customer_name: details.name,
       customer_phone: details.phone,
       reason: parsed.reason.trim(),
-      status: "open",
+      status: "new",
     })
     .select("id")
     .single();
