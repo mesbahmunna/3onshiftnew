@@ -9,6 +9,7 @@ import {
   LoaderCircle,
   RefreshCw,
   Send,
+  Terminal,
   Webhook,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,6 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { buildGhlCurlSnippets, type GhlCurlActionSnippet } from "@/lib/ghl-curl";
+import type { GhlChannel } from "@/lib/ghl-schemas";
 import {
   getGhlIntegration,
   rotateGhlApiKey,
@@ -55,9 +58,54 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
+function CurlSnippetCard({ snippet }: { snippet: GhlCurlActionSnippet }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    await navigator.clipboard.writeText(snippet.curl);
+    setCopied(true);
+    toast.success(`${snippet.name} cURL copied`);
+    setTimeout(() => setCopied(false), 1800);
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl border bg-background p-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs font-semibold text-foreground">{snippet.name}</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                snippet.placement === "custom_action"
+                  ? "bg-primary/10 text-primary"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {snippet.placementLabel}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">{snippet.description}</p>
+          <p className="text-[11px] text-muted-foreground">
+            <strong className="text-foreground">Fields:</strong> {snippet.requiredFieldsNote}
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
+          {copied ? <Check className="size-3.5 text-primary" /> : <Copy className="size-3.5" />}
+          {copied ? "Copied" : "Copy cURL"}
+        </Button>
+      </div>
+      <pre className="overflow-x-auto rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed text-foreground">
+        {snippet.curl}
+      </pre>
+    </div>
+  );
+}
+
 export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) {
   const queryClient = useQueryClient();
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const [curlApiKey, setCurlApiKey] = useState("");
+  const [curlChannel, setCurlChannel] = useState<GhlChannel>("phone");
   const [draftEnabled, setDraftEnabled] = useState<boolean | null>(null);
   const [draftWebhookUrl, setDraftWebhookUrl] = useState<string | null>(null);
   const [draftSendTwilioSms, setDraftSendTwilioSms] = useState<boolean | null>(null);
@@ -128,6 +176,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
     mutationFn: () => rotateGhlApiKey({ data: { restaurantId } }),
     onSuccess: async (res) => {
       setRevealedKey(res.apiKey);
+      setCurlApiKey(res.apiKey);
       setDraftEnabled(true);
       await queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] });
       toast.success("New GHL API key generated — copy it now");
@@ -163,6 +212,11 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   }
 
   const kbUrl = `${origin}/kb/${data.slug}`;
+  const curlSnippets = buildGhlCurlSnippets({
+    origin,
+    apiKey: curlApiKey || revealedKey,
+    channel: curlChannel,
+  });
   const generatedGhlEmbed = parsedWidgetResult.parsed?.widgetId
     ? buildGhlEmbedCode({
         widgetId: parsedWidgetResult.parsed.widgetId,
@@ -482,6 +536,70 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
               Sites → Chat Widget and save it above.
             </li>
           </ol>
+        </div>
+
+        <div className="space-y-4 rounded-xl border bg-muted/20 p-4">
+          <div className="space-y-1">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <Terminal className="size-4 text-primary" />
+              GHL Import cURL Snippets &amp; 4-Tab Custom Action Guide
+            </p>
+            <p className="text-xs text-muted-foreground">
+              In GHL Voice AI → <strong>Custom action</strong>, open <strong>Connect to API → Import cURL</strong>{" "}
+              and paste actions 1–5 below one by one. Because GHL clears non-auth tabs on import, always
+              re-paste your <code className="rounded bg-background px-1">ghl_...</code> key in the{" "}
+              <strong>Authentication → Bearer Token</strong> tab afterward, set the name &amp; trigger rule in{" "}
+              <strong>General</strong>, then verify HTTP <code className="rounded bg-background px-1">200</code>{" "}
+              in <strong>Test &amp; deploy</strong>.
+            </p>
+          </div>
+
+          <div className="grid gap-3 rounded-xl border bg-background p-3 sm:grid-cols-[1fr_auto]">
+            <div className="space-y-1.5">
+              <Label htmlFor={`ghl-curl-key-${restaurantId}`} className="text-xs font-medium">
+                Insert API key into cURL blocks (local preview only — never saved)
+              </Label>
+              <Input
+                id={`ghl-curl-key-${restaurantId}`}
+                placeholder="Paste your ghl_... token to prefill all cURL snippets below"
+                value={curlApiKey}
+                onChange={(e) => setCurlApiKey(e.target.value)}
+                className="font-mono text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Target AI Channel</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "phone", label: "Phone (phone)" },
+                    { id: "web_call", label: "Web Call (web_call)" },
+                    { id: "web_chat", label: "Web Chat (web_chat)" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setCurlChannel(opt.id)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      curlChannel === opt.id
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "bg-muted/30 text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {curlSnippets.map((snippet) => (
+              <CurlSnippetCard key={snippet.id} snippet={snippet} />
+            ))}
+          </div>
         </div>
       </div>
     </section>
