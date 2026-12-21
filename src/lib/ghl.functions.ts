@@ -131,7 +131,7 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
       sendTwilioSms: z.boolean().default(false),
       webWidgetInput: z.string().trim().max(2000).default(""),
       webWidgetScriptUrl: z.string().trim().max(500).optional(),
-      webChannelMode: z.enum(["ghl", "native"]).default("ghl"),
+      webChannelMode: z.enum(["ghl"]).default("ghl"),
     }),
   )
   .handler(async ({ data, context }) => {

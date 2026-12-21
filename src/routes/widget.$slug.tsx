@@ -41,9 +41,17 @@ export const Route = createFileRoute("/widget/$slug")({
   head: () => ({
     meta: [
       { title: "Restaurant assistant | 3onShift" },
-      { name: "description", content: "Contact your restaurant assistant about orders, table bookings and menu questions." },
+      {
+        name: "description",
+        content:
+          "Contact your restaurant assistant about orders, table bookings and menu questions.",
+      },
       { property: "og:title", content: "Restaurant assistant | 3onShift" },
-      { property: "og:description", content: "Contact your restaurant assistant about orders, table bookings and menu questions." },
+      {
+        property: "og:description",
+        content:
+          "Contact your restaurant assistant about orders, table bookings and menu questions.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -155,8 +163,7 @@ function PublicWidgetPage() {
   }
 
   const hasGhlWebWidget =
-    !demoFlag &&
-    Boolean(info.ghlWebWidget?.mode === "ghl" && info.ghlWebWidget.widgetId);
+    !demoFlag && Boolean(info.ghlWebWidget?.mode === "ghl" && info.ghlWebWidget.widgetId);
 
   return (
     <main className="flex h-screen flex-col bg-background text-foreground">
@@ -167,11 +174,12 @@ function PublicWidgetPage() {
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{demoDisplay?.name ?? info.name}</p>
           <p className="truncate text-[11px] opacity-80">
-            {demoDisplay?.receptionistName ?? info.receptionistName} · {info.aiPaused ? "Currently paused" : "Online now"}
+            {demoDisplay?.receptionistName ?? info.receptionistName} ·{" "}
+            {info.aiPaused ? "Currently paused" : "Online now"}
           </p>
         </div>
         <div className="flex items-center gap-1">
-          {!hasGhlWebWidget ? (
+          {demoFlag ? (
             <div className="flex rounded-full bg-black/15 p-0.5 text-xs">
               <button
                 type="button"
@@ -228,22 +236,29 @@ function PublicWidgetPage() {
           accentColor={color}
           accentText={accentText}
         />
-      ) : mode === "chat" ? (
-        <WidgetChat
-          key={demoDisplay ? "demo" : "live"}
-          info={info}
-          accentColor={color}
-          accentText={accentText}
-          displayName={demoDisplay?.name}
-          displayGreeting={demoDisplay?.greeting}
-        />
+      ) : demoFlag ? (
+        mode === "chat" ? (
+          <WidgetChat
+            key={demoDisplay ? "demo" : "live"}
+            info={info}
+            accentColor={color}
+            accentText={accentText}
+            displayName={demoDisplay?.name}
+            displayGreeting={demoDisplay?.greeting}
+          />
+        ) : (
+          <WidgetTalk
+            info={info}
+            accentColor={color}
+            accentText={accentText}
+            displayReceptionistName={demoDisplay?.receptionistName}
+          />
+        )
       ) : (
-        <WidgetTalk
-          info={info}
-          accentColor={color}
-          accentText={accentText}
-          displayReceptionistName={demoDisplay?.receptionistName}
-        />
+        <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
+          Our website chat and voice assistant is being activated. Please call the restaurant
+          directly or check back soon.
+        </div>
       )}
 
       <footer className="border-t bg-card py-1.5 text-center text-[11px] text-muted-foreground">
@@ -463,7 +478,10 @@ function WidgetChat({
               <div className="max-w-[90%] rounded-2xl border border-primary/30 bg-primary/5 p-3.5 text-xs">
                 <div className="flex items-center gap-2 font-semibold text-primary">
                   <CheckCircle2 className="size-4 shrink-0" />
-                  {m.bookingConfirmed.status === "pending" ? "Awaiting restaurant approval" : "Booking confirmed"} · {m.bookingConfirmed.reservation_number}
+                  {m.bookingConfirmed.status === "pending"
+                    ? "Awaiting restaurant approval"
+                    : "Booking confirmed"}{" "}
+                  · {m.bookingConfirmed.reservation_number}
                 </div>
                 <dl className="mt-2 space-y-1 text-muted-foreground">
                   <div>

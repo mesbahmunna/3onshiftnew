@@ -9,7 +9,7 @@ const ALLOWED_GHL_WIDGET_HOSTS = new Set([
 
 const GHL_WIDGET_ID_RE = /^[a-zA-Z0-9_-]{8,128}$/;
 
-export type GhlWebChannelMode = "ghl" | "native";
+export type GhlWebChannelMode = "ghl";
 
 export interface PublicGhlWebWidget {
   mode: GhlWebChannelMode;
@@ -17,8 +17,8 @@ export interface PublicGhlWebWidget {
   scriptUrl: string;
 }
 
-export function normaliseGhlWebChannelMode(value: unknown): GhlWebChannelMode {
-  return value === "native" ? "native" : "ghl";
+export function normaliseGhlWebChannelMode(_value?: unknown): GhlWebChannelMode {
+  return "ghl";
 }
 
 export function isValidGhlWidgetId(value: string): boolean {

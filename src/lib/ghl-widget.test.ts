@@ -79,9 +79,9 @@ describe("buildGhlEmbedCode and buildGhlInjectedEmbedJs", () => {
 });
 
 describe("normaliseGhlWebChannelMode", () => {
-  it("defaults to ghl unless explicitly native", () => {
+  it("always normalises website AI mode to ghl", () => {
     expect(normaliseGhlWebChannelMode(undefined)).toBe("ghl");
     expect(normaliseGhlWebChannelMode("ghl")).toBe("ghl");
-    expect(normaliseGhlWebChannelMode("native")).toBe("native");
+    expect(normaliseGhlWebChannelMode("native")).toBe("ghl");
   });
 });

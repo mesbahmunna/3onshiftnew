@@ -34,11 +34,7 @@ import {
   saveGhlIntegrationSettings,
   testGhlOutboundWebhook,
 } from "@/lib/ghl.functions";
-import {
-  DEFAULT_GHL_WIDGET_SCRIPT_URL,
-  parseGhlWidgetInput,
-  type GhlWebChannelMode,
-} from "@/lib/ghl-widget";
+import { DEFAULT_GHL_WIDGET_SCRIPT_URL, parseGhlWidgetInput } from "@/lib/ghl-widget";
 import { PHONE_PUBLIC_ORIGIN } from "@/lib/phone-rules";
 
 function CopyField({ label, value }: { label: string; value: string }) {
@@ -213,7 +209,6 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const [draftEnabled, setDraftEnabled] = useState<boolean | null>(null);
   const [draftWebhookUrl, setDraftWebhookUrl] = useState<string | null>(null);
   const [draftWebWidgetInput, setDraftWebWidgetInput] = useState<string | null>(null);
-  const [draftWebChannelMode, setDraftWebChannelMode] = useState<GhlWebChannelMode | null>(null);
   const [draftAgentPrompt, setDraftAgentPrompt] = useState<string | null>(null);
   const [copiedChecklist, setCopiedChecklist] = useState(false);
 
@@ -226,7 +221,6 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const enabled = draftEnabled ?? data?.enabled ?? false;
   const outboundWebhookUrl = draftWebhookUrl ?? data?.outboundWebhookUrl ?? "";
   const webWidgetInput = draftWebWidgetInput ?? data?.webWidgetId ?? "";
-  const webChannelMode = draftWebChannelMode ?? data?.webChannelMode ?? "ghl";
   const agentPrompt = draftAgentPrompt ?? data?.agentPrompt ?? "";
   const agentPromptDirty = agentPrompt.trim() !== (data?.agentPrompt ?? "").trim();
   const baseWidgetScriptUrl = data?.webWidgetScriptUrl || DEFAULT_GHL_WIDGET_SCRIPT_URL;
@@ -260,7 +254,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
           sendTwilioSms: false,
           webWidgetInput,
           webWidgetScriptUrl: baseWidgetScriptUrl,
-          webChannelMode,
+          webChannelMode: "ghl",
         },
       }),
     onSuccess: async (res) => {
@@ -498,46 +492,12 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
         <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
           <div className="flex items-center gap-2">
             <Globe className="size-4 text-primary" />
-            <p className="text-sm font-semibold">Website Web Chat &amp; Web Call Widget</p>
+            <p className="text-sm font-semibold">GoHighLevel Web Chat &amp; Voice Widget</p>
           </div>
           <p className="text-xs text-muted-foreground">
-            Route website visitors through your GHL Sub-Account Chat &amp; Voice AI Widget (runs
-            both Web Chat and Web Call cleanly without serverless WebSocket limits).
+            Serves GHL Conversation AI &amp; Voice AI on the restaurant&apos;s site and /widget/
+            {data.slug}.
           </p>
-
-          <div className="space-y-1.5">
-            <Label>Website AI Mode</Label>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setDraftWebChannelMode("ghl")}
-                className={`rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors ${
-                  webChannelMode === "ghl"
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "bg-background text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span className="block font-semibold">GoHighLevel Web Chat &amp; Voice Widget</span>
-                <span className="mt-0.5 block opacity-80">
-                  Serves GHL Conversation AI &amp; Voice AI on your site and /widget/{data.slug}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDraftWebChannelMode("native")}
-                className={`rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors ${
-                  webChannelMode === "native"
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "bg-background text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span className="block font-semibold">3onShift Native Chat</span>
-                <span className="mt-0.5 block opacity-80">
-                  Uses the built-in 3onShift website assistant instead of GHL
-                </span>
-              </button>
-            </div>
-          </div>
 
           <div className="space-y-1.5">
             <Label htmlFor={`ghl-widget-input-${restaurantId}`}>
@@ -570,7 +530,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             )}
           </div>
 
-          {whitelabelEmbedCode && webChannelMode === "ghl" && (
+          {whitelabelEmbedCode && (
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-muted-foreground">
                 Whitelabel Restaurant Embed Snippet (shown to restaurant owner on /website)

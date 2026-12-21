@@ -15,7 +15,6 @@ import {
   DEFAULT_GHL_WIDGET_SCRIPT_URL,
   isValidGhlWidgetId,
   isValidGhlWidgetScriptUrl,
-  normaliseGhlWebChannelMode,
   type PublicGhlWebWidget,
 } from "@/lib/ghl-widget";
 import { requireOrderTime, checkOrderTime } from "@/lib/order-timing";
@@ -334,7 +333,7 @@ function ghlChannelCallFields(channel: GhlChannel = "phone") {
 
 export type WebsiteWidgetStatus = {
   ready: boolean;
-  mode: "ghl" | "native";
+  mode: "ghl";
 };
 
 export async function getWebsiteWidgetStatusByRestaurantId(
@@ -342,14 +341,10 @@ export async function getWebsiteWidgetStatusByRestaurantId(
 ): Promise<WebsiteWidgetStatus> {
   const { data } = await supabaseAdmin
     .from("restaurant_ghl_integrations")
-    .select("enabled, web_channel_mode, web_widget_id")
+    .select("enabled, web_widget_id")
     .eq("restaurant_id", restaurantId)
     .maybeSingle();
 
-  const mode = normaliseGhlWebChannelMode(data?.web_channel_mode);
-  if (mode === "native") {
-    return { ready: true, mode: "native" };
-  }
   const widgetId = (data?.web_widget_id ?? "").trim();
   const ready = Boolean(data?.enabled && isValidGhlWidgetId(widgetId));
   return { ready, mode: "ghl" };
@@ -357,7 +352,7 @@ export async function getWebsiteWidgetStatusByRestaurantId(
 
 export async function getPublicWidgetDelivery(
   slug: string,
-): Promise<{ kind: "ghl"; widget: PublicGhlWebWidget } | { kind: "native" } | { kind: "pending" }> {
+): Promise<{ kind: "ghl"; widget: PublicGhlWebWidget } | { kind: "pending" }> {
   const cleanSlug = slug.trim();
   if (!cleanSlug) return { kind: "pending" };
   const { data: restaurant } = await supabaseAdmin
@@ -367,35 +362,11 @@ export async function getPublicWidgetDelivery(
     .maybeSingle();
   if (!restaurant?.id) return { kind: "pending" };
 
-  const { data } = await supabaseAdmin
-    .from("restaurant_ghl_integrations")
-    .select("enabled, web_channel_mode, web_widget_id, web_widget_script_url")
-    .eq("restaurant_id", restaurant.id)
-    .maybeSingle();
-
-  const mode = normaliseGhlWebChannelMode(data?.web_channel_mode);
-  if (mode === "native") {
-    return { kind: "native" };
-  }
-
-  const widgetId = (data?.web_widget_id ?? "").trim();
-  if (!data?.enabled || !isValidGhlWidgetId(widgetId)) {
+  const widget = await getPublicGhlWebWidgetByRestaurantId(restaurant.id);
+  if (!widget) {
     return { kind: "pending" };
   }
-
-  const rawUrl = (data.web_widget_script_url ?? "").trim();
-  const scriptUrl = isValidGhlWidgetScriptUrl(rawUrl)
-    ? new URL(rawUrl).toString()
-    : DEFAULT_GHL_WIDGET_SCRIPT_URL;
-
-  return {
-    kind: "ghl",
-    widget: {
-      mode: "ghl",
-      widgetId,
-      scriptUrl,
-    },
-  };
+  return { kind: "ghl", widget };
 }
 
 export async function getPublicGhlWebWidgetByRestaurantId(
@@ -403,12 +374,11 @@ export async function getPublicGhlWebWidgetByRestaurantId(
 ): Promise<PublicGhlWebWidget | null> {
   const { data } = await supabaseAdmin
     .from("restaurant_ghl_integrations")
-    .select("enabled, web_channel_mode, web_widget_id, web_widget_script_url")
+    .select("enabled, web_widget_id, web_widget_script_url")
     .eq("restaurant_id", restaurantId)
     .maybeSingle();
 
   if (!data?.enabled) return null;
-  if (normaliseGhlWebChannelMode(data.web_channel_mode) !== "ghl") return null;
   const widgetId = (data.web_widget_id ?? "").trim();
   if (!isValidGhlWidgetId(widgetId)) return null;
 
