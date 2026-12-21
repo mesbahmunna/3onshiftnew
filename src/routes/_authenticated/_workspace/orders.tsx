@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeading } from "@/components/app-shell";
-import { CallRecordingPlayer, SyncCallLogsButton } from "@/components/call-recording-player";
+import {
+  CallRecordingPlayer,
+  OrderCallRecordingButton,
+  SyncCallLogsButton,
+} from "@/components/call-recording-player";
 import { needsCallLogSync } from "@/lib/call-recording-rules";
 import { getCallLogSyncStatus } from "@/lib/call-recordings.functions";
 import { KitchenTicket } from "@/components/kitchen-ticket";
@@ -77,6 +81,7 @@ function OrdersPage() {
   const canSyncLogs = syncStatus.data?.enabled ?? false;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [transcriptOrderId, setTranscriptOrderId] = useState<string | null>(null);
+  const [inlineAudio, setInlineAudio] = useState<{ orderId: string; url: string } | null>(null);
   const transcriptOrder = orders.find((o) => o.id === transcriptOrderId) ?? null;
   const [showTestOrder, setShowTestOrder] = useState(false);
   const active = orders.filter((order) => !["completed", "cancelled"].includes(order.status));
@@ -186,15 +191,6 @@ function OrdersPage() {
                     </div>
                   ))}
                 </div>
-                {order.call?.recordings.map((recording) => (
-                  <CallRecordingPlayer
-                    key={recording.id}
-                    recording={recording}
-                    restaurantId={restaurant!.id}
-                    timezone={restaurant!.timezone}
-                    canDelete={role === "owner"}
-                  />
-                ))}
                 <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
                   {order.status === "new" && (
                     <Button size="sm" onClick={() => setStatus(order, "accepted")}>
@@ -231,13 +227,29 @@ function OrdersPage() {
                         : "Call transcript"}
                     </Button>
                   )}
-                  {canSyncLogs && order.call && needsCallLogSync(order.call) && (
-                    <SyncCallLogsButton
+                  {order.call && order.call.purpose !== "ghl_web_chat" && (
+                    <OrderCallRecordingButton
                       callId={order.call.id}
                       restaurantId={restaurant!.id}
-                      purpose={order.call.purpose}
+                      recording={
+                        order.call.recordings.find((r) => r.status === "ready") ??
+                        order.call.recordings[0]
+                      }
+                      canSync={canSyncLogs}
+                      isPlaying={inlineAudio?.orderId === order.id}
+                      onPlay={(url) => setInlineAudio({ orderId: order.id, url })}
+                      onStop={() => setInlineAudio(null)}
                     />
                   )}
+                  {canSyncLogs &&
+                    order.call?.purpose === "ghl_web_chat" &&
+                    needsCallLogSync(order.call) && (
+                      <SyncCallLogsButton
+                        callId={order.call.id}
+                        restaurantId={restaurant!.id}
+                        purpose={order.call.purpose}
+                      />
+                    )}
                   {!["completed", "cancelled"].includes(order.status) && (
                     <Button
                       size="sm"
@@ -249,6 +261,20 @@ function OrdersPage() {
                     </Button>
                   )}
                 </div>
+                {inlineAudio?.orderId === order.id && (
+                  <div className="mt-3">
+                    <audio
+                      controls
+                      autoPlay
+                      preload="auto"
+                      src={inlineAudio.url}
+                      className="h-10 w-full max-w-md"
+                      onError={() => setInlineAudio(null)}
+                    >
+                      <track kind="captions" />
+                    </audio>
+                  </div>
+                )}
               </article>
             ))}
           </div>

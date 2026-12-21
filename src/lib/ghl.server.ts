@@ -935,6 +935,7 @@ export async function syncCallFromGhlRest(
   reason?: string;
   hasTranscript: boolean;
   hasRecording: boolean;
+  recordingId: string | null;
 }> {
   const { data: call, error: callErr } = await supabaseAdmin
     .from("calls")
@@ -966,6 +967,7 @@ export async function syncCallFromGhlRest(
       reason: "not_configured",
       hasTranscript: Boolean(call.transcript),
       hasRecording: false,
+      recordingId: null,
     };
   }
 
@@ -973,7 +975,8 @@ export async function syncCallFromGhlRest(
     .from("call_recordings")
     .select("id, status")
     .eq("call_id", call.id);
-  const alreadyHasRecording = (existingRecordings ?? []).some((r) => r.status === "ready");
+  const readyRecording = (existingRecordings ?? []).find((r) => r.status === "ready");
+  const alreadyHasRecording = Boolean(readyRecording);
 
   try {
     if (call.purpose === "ghl_web_chat") {
@@ -992,6 +995,7 @@ export async function syncCallFromGhlRest(
           reason: "no_chat_found",
           hasTranscript: Boolean(call.transcript),
           hasRecording: false,
+          recordingId: null,
         };
       }
 
@@ -1008,7 +1012,12 @@ export async function syncCallFromGhlRest(
         .update({ last_sync_at: new Date().toISOString(), last_sync_error: null })
         .eq("restaurant_id", call.restaurant_id);
 
-      return { synced: true, hasTranscript: Boolean(chat.transcript), hasRecording: false };
+      return {
+        synced: true,
+        hasTranscript: Boolean(chat.transcript),
+        hasRecording: false,
+        recordingId: null,
+      };
     }
 
     const { fetchGhlVoiceCallLog, fetchGhlRecordingAudio } = await import("@/lib/ghl-api.server");
@@ -1026,6 +1035,7 @@ export async function syncCallFromGhlRest(
         reason: "no_voice_log_found",
         hasTranscript: Boolean(call.transcript),
         hasRecording: alreadyHasRecording,
+        recordingId: readyRecording?.id ?? null,
       };
     }
 
@@ -1046,6 +1056,7 @@ export async function syncCallFromGhlRest(
       .eq("id", call.id);
 
     let hasRecording = alreadyHasRecording;
+    let recordingId: string | null = readyRecording?.id ?? null;
     if (log.messageId && !alreadyHasRecording) {
       const audio = await fetchGhlRecordingAudio({
         locationId,
@@ -1053,7 +1064,7 @@ export async function syncCallFromGhlRest(
         token,
       });
       const { saveGhlAudioBufferRecording } = await import("@/lib/call-recordings.server");
-      await saveGhlAudioBufferRecording({
+      recordingId = await saveGhlAudioBufferRecording({
         restaurantId: call.restaurant_id,
         callId: call.id,
         startedAt: call.started_at,
@@ -1061,7 +1072,7 @@ export async function syncCallFromGhlRest(
         contentType: audio.contentType,
         durationSeconds: nextDuration,
       });
-      hasRecording = true;
+      hasRecording = Boolean(recordingId);
     }
 
     await supabaseAdmin
@@ -1073,6 +1084,7 @@ export async function syncCallFromGhlRest(
       synced: true,
       hasTranscript: Boolean(nextTranscript),
       hasRecording,
+      recordingId,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "GHL sync failed";

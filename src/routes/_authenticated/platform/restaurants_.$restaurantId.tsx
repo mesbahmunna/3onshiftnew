@@ -6,7 +6,11 @@ import { toast } from "sonner";
 import { AdminHistoryList } from "@/components/admin-history-list";
 import { AdminNotes } from "@/components/admin-notes";
 import { AdminAiTraining } from "@/components/admin-ai-training";
-import { CallRecordingPlayer, SyncCallLogsButton } from "@/components/call-recording-player";
+import {
+  CallRecordingPlayer,
+  OrderCallRecordingButton,
+  SyncCallLogsButton,
+} from "@/components/call-recording-player";
 import { needsCallLogSync } from "@/lib/call-recording-rules";
 import { GhlIntegrationPanel } from "@/components/ghl-integration-panel";
 import {
@@ -1271,6 +1275,9 @@ function AdminRestaurantActivityTab({
 }) {
   const [openCallId, setOpenCallId] = useState<string | null>(null);
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
+  const [inlineOrderAudio, setInlineOrderAudio] = useState<{ orderId: string; url: string } | null>(
+    null,
+  );
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -1356,13 +1363,29 @@ function AdminRestaurantActivityTab({
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {ghlRestSyncConfigured && o.call && needsCallLogSync(o.call) && (
-                      <SyncCallLogsButton
+                    {o.call && o.call.purpose !== "ghl_web_chat" && (
+                      <OrderCallRecordingButton
                         callId={o.call.id}
                         restaurantId={o.restaurant_id}
-                        purpose={o.call.purpose}
+                        recording={
+                          o.call.call_recordings.find((r) => r.status === "ready") ??
+                          o.call.call_recordings[0]
+                        }
+                        canSync={ghlRestSyncConfigured}
+                        isPlaying={inlineOrderAudio?.orderId === o.id}
+                        onPlay={(url) => setInlineOrderAudio({ orderId: o.id, url })}
+                        onStop={() => setInlineOrderAudio(null)}
                       />
                     )}
+                    {ghlRestSyncConfigured &&
+                      o.call?.purpose === "ghl_web_chat" &&
+                      needsCallLogSync(o.call) && (
+                        <SyncCallLogsButton
+                          callId={o.call.id}
+                          restaurantId={o.restaurant_id}
+                          purpose={o.call.purpose}
+                        />
+                      )}
                     {o.call && (o.call.transcript || o.call.summary) && (
                       <Button
                         type="button"
@@ -1375,15 +1398,20 @@ function AdminRestaurantActivityTab({
                     )}
                   </div>
                 </div>
-                {o.call?.call_recordings.map((recording) => (
-                  <CallRecordingPlayer
-                    key={recording.id}
-                    recording={recording}
-                    restaurantId={o.restaurant_id}
-                    timezone={timezone}
-                    canDelete={false}
-                  />
-                ))}
+                {inlineOrderAudio?.orderId === o.id && (
+                  <div className="pt-1">
+                    <audio
+                      controls
+                      autoPlay
+                      preload="auto"
+                      src={inlineOrderAudio.url}
+                      className="h-9 w-full max-w-md"
+                      onError={() => setInlineOrderAudio(null)}
+                    >
+                      <track kind="captions" />
+                    </audio>
+                  </div>
+                )}
                 {expanded && o.call && (
                   <div className="space-y-2 pt-1">
                     {o.call.summary && (

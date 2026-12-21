@@ -194,3 +194,97 @@ export function SyncCallLogsButton({
     </Button>
   );
 }
+
+/** Plain order-card button that plays a ready recording or fetches it from synced logs first. */
+export function OrderCallRecordingButton({
+  callId,
+  restaurantId,
+  recording,
+  canSync,
+  isPlaying,
+  onPlay,
+  onStop,
+}: {
+  callId: string;
+  restaurantId: string;
+  recording: CallRecordingSummary | undefined;
+  canSync: boolean;
+  isPlaying: boolean;
+  onPlay: (url: string) => void;
+  onStop: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const getUrl = useServerFn(getCallRecordingUrl);
+  const syncFn = useServerFn(syncCallFromGhl);
+
+  const openRecording = useMutation({
+    mutationFn: async () => {
+      let recordingId = recording?.status === "ready" ? recording.id : null;
+      if (!recordingId) {
+        if (!canSync) {
+          throw new Error("Recording is not available yet.");
+        }
+        const res = await syncFn({ data: { callId } });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["calls", restaurantId] }),
+          queryClient.invalidateQueries({ queryKey: ["orders", restaurantId] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-activity"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin-restaurant", restaurantId] }),
+        ]);
+        recordingId = res.recordingId;
+      }
+      if (!recordingId) {
+        return null;
+      }
+      const { url } = await getUrl({ data: { recordingId } });
+      return url;
+    },
+    onSuccess: (url) => {
+      if (url) {
+        onPlay(url);
+      } else {
+        toast.message(
+          "Recording is not ready yet — wait a few seconds after hangup and click again",
+        );
+      }
+    },
+    onError: (error) => toast.error(message(error)),
+  });
+
+  if (recording?.status === "saving") {
+    return (
+      <Button type="button" variant="outline" size="sm" disabled>
+        <LoaderCircle className="size-3.5 animate-spin" />
+        Saving recording
+      </Button>
+    );
+  }
+
+  const ready = recording?.status === "ready";
+  if (!ready && !canSync) return null;
+
+  const length = ready ? formatRecordingLength(recording.duration_seconds) : null;
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={openRecording.isPending}
+      onClick={() => {
+        if (isPlaying) {
+          onStop();
+        } else {
+          openRecording.mutate();
+        }
+      }}
+    >
+      {openRecording.isPending ? (
+        <LoaderCircle className="size-3.5 animate-spin" />
+      ) : (
+        <Play className="size-3.5" />
+      )}
+      {isPlaying ? "Hide recording" : `Call recording${length ? ` (${length})` : ""}`}
+    </Button>
+  );
+}

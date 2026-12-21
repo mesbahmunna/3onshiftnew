@@ -135,7 +135,7 @@ async function upsertGhlCallRecordingRow(input: {
   storagePath: string | null;
   externalUrl: string | null;
   durationSeconds?: number | null | undefined;
-}): Promise<void> {
+}): Promise<string | null> {
   const db = await admin();
   const { data: restaurant } = await db
     .from("restaurants")
@@ -149,22 +149,28 @@ async function upsertGhlCallRecordingRow(input: {
     retentionDays,
   ).toISOString();
 
-  const { error } = await db.from("call_recordings").upsert(
-    {
-      call_id: input.callId,
-      restaurant_id: input.restaurantId,
-      provider_recording_id: `ghl:${input.callId}`,
-      storage_path: input.storagePath,
-      external_url: input.externalUrl,
-      duration_seconds: input.durationSeconds ?? null,
-      status: "ready",
-      expires_at: expiresAt,
-    },
-    { onConflict: "provider_recording_id" },
-  );
+  const { data: saved, error } = await db
+    .from("call_recordings")
+    .upsert(
+      {
+        call_id: input.callId,
+        restaurant_id: input.restaurantId,
+        provider_recording_id: `ghl:${input.callId}`,
+        storage_path: input.storagePath,
+        external_url: input.externalUrl,
+        duration_seconds: input.durationSeconds ?? null,
+        status: "ready",
+        expires_at: expiresAt,
+      },
+      { onConflict: "provider_recording_id" },
+    )
+    .select("id")
+    .maybeSingle();
   if (error) {
     console.error("Could not save GHL call recording", error.message);
+    return null;
   }
+  return saved?.id ?? null;
 }
 
 /**
@@ -177,7 +183,7 @@ export async function saveGhlAudioBufferRecording(input: {
   buffer: Buffer;
   contentType: string;
   durationSeconds?: number | null;
-}): Promise<void> {
+}): Promise<string | null> {
   const db = await admin();
   const path = recordingStoragePath(input.restaurantId, input.callId, "ghl");
   const { error: uploadErr } = await db.storage
@@ -187,7 +193,7 @@ export async function saveGhlAudioBufferRecording(input: {
     throw new Error(uploadErr.message);
   }
 
-  await upsertGhlCallRecordingRow({
+  return upsertGhlCallRecordingRow({
     restaurantId: input.restaurantId,
     callId: input.callId,
     startedAt: input.startedAt,
