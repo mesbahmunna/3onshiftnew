@@ -88,12 +88,9 @@ import { Route as ApiPublicPhoneToolsRouteImport } from './routes/api/public/pho
 import { Route as ApiPublicPhoneVoiceRouteImport } from './routes/api/public/phone/voice'
 import { Route as ApiPublicWidgetAvailabilityRouteImport } from './routes/api/public/widget/availability'
 import { Route as ApiPublicWidgetBookRouteImport } from './routes/api/public/widget/book'
-import { Route as ApiPublicWidgetChatRouteImport } from './routes/api/public/widget/chat'
 import { Route as ApiPublicWidgetEmbedDotjsRouteImport } from './routes/api/public/widget/embed[.]js'
 import { Route as ApiPublicWidgetInfoRouteImport } from './routes/api/public/widget/info'
-import { Route as ApiPublicWidgetOrderRouteImport } from './routes/api/public/widget/order'
 import { Route as ApiPublicWidgetReserveDotjsRouteImport } from './routes/api/public/widget/reserve[.]js'
-import { Route as ApiPublicWidgetTalkRouteImport } from './routes/api/public/widget/talk'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -523,11 +520,6 @@ const ApiPublicWidgetBookRoute = ApiPublicWidgetBookRouteImport.update({
   path: '/api/public/widget/book',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicWidgetChatRoute = ApiPublicWidgetChatRouteImport.update({
-  id: '/api/public/widget/chat',
-  path: '/api/public/widget/chat',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPublicWidgetEmbedDotjsRoute =
   ApiPublicWidgetEmbedDotjsRouteImport.update({
     id: '/api/public/widget/embed.js',
@@ -539,22 +531,12 @@ const ApiPublicWidgetInfoRoute = ApiPublicWidgetInfoRouteImport.update({
   path: '/api/public/widget/info',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicWidgetOrderRoute = ApiPublicWidgetOrderRouteImport.update({
-  id: '/api/public/widget/order',
-  path: '/api/public/widget/order',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPublicWidgetReserveDotjsRoute =
   ApiPublicWidgetReserveDotjsRouteImport.update({
     id: '/api/public/widget/reserve.js',
     path: '/api/public/widget/reserve.js',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicWidgetTalkRoute = ApiPublicWidgetTalkRouteImport.update({
-  id: '/api/public/widget/talk',
-  path: '/api/public/widget/talk',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -634,12 +616,9 @@ export interface FileRoutesByFullPath {
   '/api/public/phone/voice': typeof ApiPublicPhoneVoiceRoute
   '/api/public/widget/availability': typeof ApiPublicWidgetAvailabilityRoute
   '/api/public/widget/book': typeof ApiPublicWidgetBookRoute
-  '/api/public/widget/chat': typeof ApiPublicWidgetChatRoute
   '/api/public/widget/embed.js': typeof ApiPublicWidgetEmbedDotjsRoute
   '/api/public/widget/info': typeof ApiPublicWidgetInfoRoute
-  '/api/public/widget/order': typeof ApiPublicWidgetOrderRoute
   '/api/public/widget/reserve.js': typeof ApiPublicWidgetReserveDotjsRoute
-  '/api/public/widget/talk': typeof ApiPublicWidgetTalkRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -717,12 +696,9 @@ export interface FileRoutesByTo {
   '/api/public/phone/voice': typeof ApiPublicPhoneVoiceRoute
   '/api/public/widget/availability': typeof ApiPublicWidgetAvailabilityRoute
   '/api/public/widget/book': typeof ApiPublicWidgetBookRoute
-  '/api/public/widget/chat': typeof ApiPublicWidgetChatRoute
   '/api/public/widget/embed.js': typeof ApiPublicWidgetEmbedDotjsRoute
   '/api/public/widget/info': typeof ApiPublicWidgetInfoRoute
-  '/api/public/widget/order': typeof ApiPublicWidgetOrderRoute
   '/api/public/widget/reserve.js': typeof ApiPublicWidgetReserveDotjsRoute
-  '/api/public/widget/talk': typeof ApiPublicWidgetTalkRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -805,12 +781,9 @@ export interface FileRoutesById {
   '/api/public/phone/voice': typeof ApiPublicPhoneVoiceRoute
   '/api/public/widget/availability': typeof ApiPublicWidgetAvailabilityRoute
   '/api/public/widget/book': typeof ApiPublicWidgetBookRoute
-  '/api/public/widget/chat': typeof ApiPublicWidgetChatRoute
   '/api/public/widget/embed.js': typeof ApiPublicWidgetEmbedDotjsRoute
   '/api/public/widget/info': typeof ApiPublicWidgetInfoRoute
-  '/api/public/widget/order': typeof ApiPublicWidgetOrderRoute
   '/api/public/widget/reserve.js': typeof ApiPublicWidgetReserveDotjsRoute
-  '/api/public/widget/talk': typeof ApiPublicWidgetTalkRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -892,12 +865,9 @@ export interface FileRouteTypes {
     | '/api/public/phone/voice'
     | '/api/public/widget/availability'
     | '/api/public/widget/book'
-    | '/api/public/widget/chat'
     | '/api/public/widget/embed.js'
     | '/api/public/widget/info'
-    | '/api/public/widget/order'
     | '/api/public/widget/reserve.js'
-    | '/api/public/widget/talk'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -975,12 +945,9 @@ export interface FileRouteTypes {
     | '/api/public/phone/voice'
     | '/api/public/widget/availability'
     | '/api/public/widget/book'
-    | '/api/public/widget/chat'
     | '/api/public/widget/embed.js'
     | '/api/public/widget/info'
-    | '/api/public/widget/order'
     | '/api/public/widget/reserve.js'
-    | '/api/public/widget/talk'
   id:
     | '__root__'
     | '/'
@@ -1062,12 +1029,9 @@ export interface FileRouteTypes {
     | '/api/public/phone/voice'
     | '/api/public/widget/availability'
     | '/api/public/widget/book'
-    | '/api/public/widget/chat'
     | '/api/public/widget/embed.js'
     | '/api/public/widget/info'
-    | '/api/public/widget/order'
     | '/api/public/widget/reserve.js'
-    | '/api/public/widget/talk'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1114,12 +1078,9 @@ export interface RootRouteChildren {
   ApiPublicPhoneVoiceRoute: typeof ApiPublicPhoneVoiceRoute
   ApiPublicWidgetAvailabilityRoute: typeof ApiPublicWidgetAvailabilityRoute
   ApiPublicWidgetBookRoute: typeof ApiPublicWidgetBookRoute
-  ApiPublicWidgetChatRoute: typeof ApiPublicWidgetChatRoute
   ApiPublicWidgetEmbedDotjsRoute: typeof ApiPublicWidgetEmbedDotjsRoute
   ApiPublicWidgetInfoRoute: typeof ApiPublicWidgetInfoRoute
-  ApiPublicWidgetOrderRoute: typeof ApiPublicWidgetOrderRoute
   ApiPublicWidgetReserveDotjsRoute: typeof ApiPublicWidgetReserveDotjsRoute
-  ApiPublicWidgetTalkRoute: typeof ApiPublicWidgetTalkRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1677,13 +1638,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWidgetBookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/widget/chat': {
-      id: '/api/public/widget/chat'
-      path: '/api/public/widget/chat'
-      fullPath: '/api/public/widget/chat'
-      preLoaderRoute: typeof ApiPublicWidgetChatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/widget/embed.js': {
       id: '/api/public/widget/embed.js'
       path: '/api/public/widget/embed.js'
@@ -1698,25 +1652,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWidgetInfoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/widget/order': {
-      id: '/api/public/widget/order'
-      path: '/api/public/widget/order'
-      fullPath: '/api/public/widget/order'
-      preLoaderRoute: typeof ApiPublicWidgetOrderRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/widget/reserve.js': {
       id: '/api/public/widget/reserve.js'
       path: '/api/public/widget/reserve.js'
       fullPath: '/api/public/widget/reserve.js'
       preLoaderRoute: typeof ApiPublicWidgetReserveDotjsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/widget/talk': {
-      id: '/api/public/widget/talk'
-      path: '/api/public/widget/talk'
-      fullPath: '/api/public/widget/talk'
-      preLoaderRoute: typeof ApiPublicWidgetTalkRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -1890,12 +1830,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicPhoneVoiceRoute: ApiPublicPhoneVoiceRoute,
   ApiPublicWidgetAvailabilityRoute: ApiPublicWidgetAvailabilityRoute,
   ApiPublicWidgetBookRoute: ApiPublicWidgetBookRoute,
-  ApiPublicWidgetChatRoute: ApiPublicWidgetChatRoute,
   ApiPublicWidgetEmbedDotjsRoute: ApiPublicWidgetEmbedDotjsRoute,
   ApiPublicWidgetInfoRoute: ApiPublicWidgetInfoRoute,
-  ApiPublicWidgetOrderRoute: ApiPublicWidgetOrderRoute,
   ApiPublicWidgetReserveDotjsRoute: ApiPublicWidgetReserveDotjsRoute,
-  ApiPublicWidgetTalkRoute: ApiPublicWidgetTalkRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
