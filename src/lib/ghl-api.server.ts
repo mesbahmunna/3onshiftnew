@@ -117,22 +117,34 @@ export function matchRecentVoiceCallLog(
   return candidates[0] ?? null;
 }
 
-export function extractChatMessages(rawPayload: unknown): GhlChatMessage[] {
-  if (!rawPayload || typeof rawPayload !== "object" || Array.isArray(rawPayload)) return [];
+export function extractChatMessagesPage(rawPayload: unknown): {
+  messages: GhlChatMessage[];
+  nextPage: boolean;
+  lastMessageId: string | null;
+} {
+  if (!rawPayload || typeof rawPayload !== "object" || Array.isArray(rawPayload)) {
+    return { messages: [], nextPage: false, lastMessageId: null };
+  }
   const root = rawPayload as Record<string, unknown>;
-  const nested =
+  const container =
     root["messages"] && typeof root["messages"] === "object" && !Array.isArray(root["messages"])
-      ? (root["messages"] as Record<string, unknown>)["messages"]
-      : root["messages"];
-  if (!Array.isArray(nested)) return [];
+      ? (root["messages"] as Record<string, unknown>)
+      : root;
+  const nested = Array.isArray(container["messages"])
+    ? container["messages"]
+    : Array.isArray(root["messages"])
+      ? root["messages"]
+      : [];
 
-  return nested
+  const messages = nested
     .map((entry) => {
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
       const obj = entry as Record<string, unknown>;
-      const body = asString(obj["body"]).trim();
+      const body = asString(obj["body"] ?? obj["message"] ?? obj["text"]).trim();
       const messageType = asString(obj["messageType"] ?? obj["type"]);
-      if (!body || messageType === "TYPE_CALL") return null;
+      if (!body || messageType === "TYPE_CALL" || messageType.startsWith("TYPE_ACTIVITY")) {
+        return null;
+      }
       return {
         id: asString(obj["id"]),
         body,
@@ -142,6 +154,16 @@ export function extractChatMessages(rawPayload: unknown): GhlChatMessage[] {
       };
     })
     .filter((item): item is GhlChatMessage => item !== null);
+
+  return {
+    messages,
+    nextPage: container["nextPage"] === true,
+    lastMessageId: asNullableString(container["lastMessageId"]),
+  };
+}
+
+export function extractChatMessages(rawPayload: unknown): GhlChatMessage[] {
+  return extractChatMessagesPage(rawPayload).messages;
 }
 
 export function formatGhlChatMessagesTranscript(
@@ -149,7 +171,7 @@ export function formatGhlChatMessagesTranscript(
   options?: { startedAt?: string | null | undefined },
 ): { transcript: string; summary: string; messageCount: number } {
   const startedMs = options?.startedAt ? new Date(options.startedAt).getTime() : NaN;
-  const windowMs = 2 * 60 * 60_000;
+  const windowMs = 12 * 60 * 60_000;
 
   let scoped = messages;
   if (Number.isFinite(startedMs)) {
@@ -166,7 +188,7 @@ export function formatGhlChatMessagesTranscript(
     return aMs - bMs;
   });
 
-  const limited = chronological.slice(-40);
+  const limited = chronological.slice(-500);
   const lines = limited.map((m) => {
     const speaker = m.direction === "outbound" ? "Assistant" : "Visitor";
     return `${speaker}: ${m.body}`;
@@ -365,21 +387,53 @@ export async function fetchGhlChatThreadTranscript(input: {
       ? (searchJson as Record<string, unknown>)
       : {};
   const conversations = Array.isArray(searchObj["conversations"]) ? searchObj["conversations"] : [];
-  const first = conversations[0];
-  const conversationId =
-    first && typeof first === "object" && !Array.isArray(first)
-      ? asNullableString((first as Record<string, unknown>)["id"])
-      : null;
+  const candidates = conversations
+    .filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === "object" && !Array.isArray(item),
+    )
+    .map((conv) => ({
+      id: asNullableString(conv["id"]),
+      type: asString(conv["type"] || conv["lastMessageType"]).toUpperCase(),
+    }))
+    .filter((c): c is { id: string; type: string } => Boolean(c.id));
+
+  candidates.sort((a, b) => {
+    const aChat = a.type.includes("CHAT") ? 1 : 0;
+    const bChat = b.type.includes("CHAT") ? 1 : 0;
+    return bChat - aChat;
+  });
+
+  const conversationId = candidates[0]?.id ?? null;
   if (!conversationId) return null;
 
-  const messagesJson = await ghlApiJson(
-    `/conversations/${encodeURIComponent(conversationId)}/messages`,
-    { token, version: GHL_CONVERSATIONS_VERSION, fetchImpl: input.fetchImpl },
-  );
-  const messages = extractChatMessages(messagesJson);
-  if (!messages.length) return null;
+  const collected: GhlChatMessage[] = [];
+  const seenIds = new Set<string>();
+  let cursor: string | null = null;
 
-  const formatted = formatGhlChatMessagesTranscript(messages, {
+  for (let page = 0; page < 5; page += 1) {
+    const query = new URLSearchParams({ limit: "100" });
+    if (cursor) query.set("lastMessageId", cursor);
+
+    const messagesJson = await ghlApiJson(
+      `/conversations/${encodeURIComponent(conversationId)}/messages?${query.toString()}`,
+      { token, version: GHL_CONVERSATIONS_VERSION, fetchImpl: input.fetchImpl },
+    );
+    const pageResult = extractChatMessagesPage(messagesJson);
+    for (const msg of pageResult.messages) {
+      if (msg.id && seenIds.has(msg.id)) continue;
+      if (msg.id) seenIds.add(msg.id);
+      collected.push(msg);
+    }
+    if (!pageResult.nextPage || !pageResult.lastMessageId || pageResult.lastMessageId === cursor) {
+      break;
+    }
+    cursor = pageResult.lastMessageId;
+  }
+
+  if (!collected.length) return null;
+
+  const formatted = formatGhlChatMessagesTranscript(collected, {
     startedAt: input.startedAt,
   });
   if (!formatted.transcript) return null;

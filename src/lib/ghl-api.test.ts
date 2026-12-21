@@ -134,4 +134,63 @@ describe("ghl-api.server helpers", () => {
     expect(chat?.conversationId).toBe("conv_1");
     expect(chat?.transcript).toBe("Visitor: Hi, table for 2");
   });
+
+  it("paginates full chat history across multiple GHL pages and prefers Live Chat conversations", async () => {
+    const requestedUrls: string[] = [];
+    const page1Messages = Array.from({ length: 25 }, (_, i) => ({
+      id: `p1_${i}`,
+      body: `Later message ${i}`,
+      direction: i % 2 === 0 ? "inbound" : "outbound",
+      messageType: "TYPE_LIVE_CHAT",
+      dateAdded: new Date(Date.UTC(2026, 11, 21, 10, 30, i)).toISOString(),
+    }));
+    const page2Messages = Array.from({ length: 25 }, (_, i) => ({
+      id: `p2_${i}`,
+      body: `Earlier message ${i}`,
+      direction: i % 2 === 0 ? "inbound" : "outbound",
+      messageType: "TYPE_LIVE_CHAT",
+      dateAdded: new Date(Date.UTC(2026, 11, 21, 10, 0, i)).toISOString(),
+    }));
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes("/conversations/search")) {
+        return Response.json({
+          conversations: [
+            { id: "conv_sms", type: "TYPE_PHONE" },
+            { id: "conv_chat", type: "TYPE_LIVE_CHAT" },
+          ],
+        });
+      }
+      if (
+        url.includes("/conversations/conv_chat/messages") &&
+        url.includes("lastMessageId=p1_24")
+      ) {
+        return Response.json({
+          messages: { messages: page2Messages, nextPage: false, lastMessageId: "p2_24" },
+        });
+      }
+      if (url.includes("/conversations/conv_chat/messages")) {
+        return Response.json({
+          messages: { messages: page1Messages, nextPage: true, lastMessageId: "p1_24" },
+        });
+      }
+      return new Response("Not found", { status: 404 });
+    };
+
+    const chat = await fetchGhlChatThreadTranscript({
+      locationId: "loc_1",
+      token: "pit-secret",
+      customerPhone: "0412345678",
+      startedAt: "2026-12-21T10:30:00.000Z",
+      fetchImpl: mockFetch,
+    });
+
+    expect(chat?.conversationId).toBe("conv_chat");
+    expect(chat?.messageCount).toBe(50);
+    expect(chat?.transcript).toContain("Visitor: Earlier message 0");
+    expect(chat?.transcript).toContain("Visitor: Later message 24");
+    expect(requestedUrls.some((u) => u.includes("limit=100"))).toBe(true);
+  });
 });

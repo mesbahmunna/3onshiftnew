@@ -141,12 +141,14 @@ export function SyncCallLogsButton({
   callId,
   restaurantId,
   purpose,
+  label: customLabel,
   variant = "outline",
   size = "sm",
 }: {
   callId: string;
   restaurantId: string;
   purpose?: string | null;
+  label?: string | undefined;
   variant?: "outline" | "ghost" | "secondary";
   size?: "sm" | "default";
 }) {
@@ -175,7 +177,8 @@ export function SyncCallLogsButton({
   });
 
   const label =
-    purpose === "ghl_web_chat" ? "Fetch chat transcript" : "Fetch recording & transcript";
+    customLabel ??
+    (purpose === "ghl_web_chat" ? "Fetch chat transcript" : "Fetch recording & transcript");
 
   return (
     <Button

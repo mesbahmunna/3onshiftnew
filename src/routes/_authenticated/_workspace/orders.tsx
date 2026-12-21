@@ -307,13 +307,20 @@ function OrdersPage() {
                             ? "Web chat log"
                             : "Call recording & transcript"}
                         </p>
-                        {canSyncLogs && needsCallLogSync(selected.call) && (
-                          <SyncCallLogsButton
-                            callId={selected.call.id}
-                            restaurantId={restaurant!.id}
-                            purpose={selected.call.purpose}
-                          />
-                        )}
+                        {canSyncLogs &&
+                          (needsCallLogSync(selected.call) ||
+                            selected.call.purpose === "ghl_web_chat") && (
+                            <SyncCallLogsButton
+                              callId={selected.call.id}
+                              restaurantId={restaurant!.id}
+                              purpose={selected.call.purpose}
+                              label={
+                                selected.call.purpose === "ghl_web_chat" && selected.call.transcript
+                                  ? "Refresh chat"
+                                  : undefined
+                              }
+                            />
+                          )}
                       </div>
                       {selected.call.recordings.map((recording) => (
                         <CallRecordingPlayer
@@ -365,15 +372,23 @@ function OrdersPage() {
           </DialogHeader>
           {transcriptOrder?.call && (
             <div className="space-y-4 text-sm">
-              {canSyncLogs && needsCallLogSync(transcriptOrder.call) && (
-                <div>
-                  <SyncCallLogsButton
-                    callId={transcriptOrder.call.id}
-                    restaurantId={restaurant!.id}
-                    purpose={transcriptOrder.call.purpose}
-                  />
-                </div>
-              )}
+              {canSyncLogs &&
+                (needsCallLogSync(transcriptOrder.call) ||
+                  transcriptOrder.call.purpose === "ghl_web_chat") && (
+                  <div>
+                    <SyncCallLogsButton
+                      callId={transcriptOrder.call.id}
+                      restaurantId={restaurant!.id}
+                      purpose={transcriptOrder.call.purpose}
+                      label={
+                        transcriptOrder.call.purpose === "ghl_web_chat" &&
+                        transcriptOrder.call.transcript
+                          ? "Refresh full chat"
+                          : undefined
+                      }
+                    />
+                  </div>
+                )}
               {transcriptOrder.call.recordings.map((recording) => (
                 <CallRecordingPlayer
                   key={recording.id}

@@ -81,11 +81,16 @@ function CallsPage() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {canSyncLogs && needsCallLogSync(call) && (
+                    {canSyncLogs && (needsCallLogSync(call) || call.purpose === "ghl_web_chat") && (
                       <SyncCallLogsButton
                         callId={call.id}
                         restaurantId={restaurant!.id}
                         purpose={call.purpose}
+                        label={
+                          call.purpose === "ghl_web_chat" && call.transcript
+                            ? "Refresh chat"
+                            : undefined
+                        }
                       />
                     )}
                     {call.transcript && (
