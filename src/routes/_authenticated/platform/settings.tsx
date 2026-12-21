@@ -150,15 +150,26 @@ function AdminSettingsPage() {
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <Sparkles className="size-4 text-primary" /> Direct AI Providers
           </h2>
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-              s.aiGatewayConfigured
-                ? "bg-primary/10 text-primary"
-                : "bg-destructive/10 text-destructive"
-            }`}
-          >
-            {s.aiGatewayConfigured ? "Connected" : "Missing OPENAI_API_KEY"}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                s.geminiConfigured
+                  ? "bg-primary/10 text-primary"
+                  : "bg-destructive/10 text-destructive"
+              }`}
+            >
+              {s.geminiConfigured ? "Gemini Connected" : "Missing GEMINI_API_KEY"}
+            </span>
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                s.aiGatewayConfigured
+                  ? "bg-primary/10 text-primary"
+                  : "bg-destructive/10 text-destructive"
+              }`}
+            >
+              {s.aiGatewayConfigured ? "OpenAI Connected" : "Missing OPENAI_API_KEY"}
+            </span>
+          </div>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
           Receptionist reasoning model:{" "}
@@ -170,9 +181,9 @@ function AdminSettingsPage() {
           <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">
             {s.economyCallModel}
           </code>{" "}
-          (phone voice Amazon Polly Neural where the language has one) · Menu import model:{" "}
+          (phone voice Amazon Polly Neural where the language has one) · Menu &amp; prompt model:{" "}
           <code className="rounded bg-muted px-1.5 py-0.5 text-foreground">
-            google/gemini-3.8-flash
+            {s.geminiModel}
           </code>
         </p>
       </section>

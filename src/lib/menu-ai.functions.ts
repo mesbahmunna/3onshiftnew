@@ -3,7 +3,6 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { extractedMenuSchema, parseExtractedMenuJson } from "@/lib/menu-ai";
 
-const GEMINI_MODEL = "gemini-2.5-flash";
 const OPENAI_FALLBACK_MODEL = "gpt-5.4-mini";
 
 const SYSTEM_PROMPT = `You are a restaurant menu extraction assistant.
@@ -53,48 +52,6 @@ const extractInputSchema = z.object({
     })
     .optional(),
 });
-
-function parseBase64DataUrl(dataUrl: string, fallbackMime: string): { mimeType: string; base64: string } {
-  const match = /^data:([^;]+);base64,(.+)$/s.exec(dataUrl);
-  if (match?.[1] && match[2]) {
-    return { mimeType: match[1], base64: match[2] };
-  }
-  return { mimeType: fallbackMime, base64: dataUrl };
-}
-
-async function runDirectGeminiExtraction(
-  apiKey: string,
-  promptText: string,
-  file?: { name: string; mimeType: "application/pdf" | "image/png" | "image/jpeg" | "image/webp"; dataUrl: string },
-): Promise<string> {
-  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
-    { text: promptText },
-  ];
-  if (file) {
-    const parsed = parseBase64DataUrl(file.dataUrl, file.mimeType);
-    parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } });
-  }
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts }],
-        generationConfig: { responseMimeType: "application/json" },
-      }),
-    },
-  );
-  if (!response.ok) {
-    const detail = (await response.text().catch(() => "")).slice(0, 300);
-    throw new Error(`Gemini menu extraction failed (${response.status})${detail ? `: ${detail}` : ""}`);
-  }
-  const data = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-}
 
 async function runDirectOpenAiExtraction(
   apiKey: string,
@@ -169,7 +126,15 @@ export const extractMenuWithGemini = createServerFn({ method: "POST" })
       : "Extract the full menu from the attached file.";
 
     const content = geminiKey
-      ? await runDirectGeminiExtraction(geminiKey, promptText, data.file)
+      ? await (
+          await import("@/lib/gemini.server")
+        ).generateWithGemini({
+          apiKey: geminiKey,
+          systemInstruction: SYSTEM_PROMPT,
+          userText: promptText,
+          file: data.file,
+          responseMimeType: "application/json",
+        })
       : await runDirectOpenAiExtraction(openAiKey!, promptText, data.file);
 
     if (typeof content !== "string" || !content.trim()) {

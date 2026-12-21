@@ -1530,11 +1530,14 @@ export const getAdminSettings = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requirePlatformAdmin(context.userId);
     const { RECEPTIONIST_MODEL } = await import("@/lib/receptionist-data.server");
+    const { GEMINI_MODEL } = await import("@/lib/gemini.server");
     return {
       twilio: phoneProviderReady(),
       expectedVoiceUrl: voiceUrl,
       googlePlacesConfigured: Boolean(process.env["GOOGLE_PLACES_API_KEY"]?.trim()),
       aiGatewayConfigured: Boolean(process.env["OPENAI_API_KEY"]?.trim()),
+      geminiConfigured: Boolean(process.env["GEMINI_API_KEY"]?.trim()),
+      geminiModel: GEMINI_MODEL,
       receptionistModel: RECEPTIONIST_MODEL,
       economyCallModel: ECONOMY_CALL_MODEL,
     };

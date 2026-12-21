@@ -1,3 +1,4 @@
+import { generateWithGemini } from "./gemini.server";
 import { directResponse as streamResponse } from "./openai-direct.server";
 import { AGENT_PROMPT_MAX_LENGTH } from "@/lib/agent-prompt";
 import { loadReceptionistData, RECEPTIONIST_MODEL } from "@/lib/receptionist-data.server";
@@ -33,18 +34,29 @@ Menu:
 ${menuText}`;
 
   try {
-    const stream = await streamResponse(
-      {
-        model: RECEPTIONIST_MODEL,
-        input: [{ role: "user", content: details }],
-        instructions: WRITER_INSTRUCTIONS,
-        reasoning: { effort: "low" },
-      },
-      { maxRetries: 0 },
-    );
+    const geminiKey = process.env["GEMINI_API_KEY"]?.trim();
     let text = "";
-    for await (const event of stream) {
-      if (event.type === "response.output_text.delta") text += event.delta;
+    if (geminiKey) {
+      text = await generateWithGemini({
+        apiKey: geminiKey,
+        systemInstruction: WRITER_INSTRUCTIONS,
+        userText: details,
+        responseMimeType: "text/plain",
+        maxOutputTokens: 2048,
+      });
+    } else {
+      const stream = await streamResponse(
+        {
+          model: RECEPTIONIST_MODEL,
+          input: [{ role: "user", content: details }],
+          instructions: WRITER_INSTRUCTIONS,
+          reasoning: { effort: "low" },
+        },
+        { maxRetries: 0 },
+      );
+      for await (const event of stream) {
+        if (event.type === "response.output_text.delta") text += event.delta;
+      }
     }
     const prompt = text.trim().slice(0, AGENT_PROMPT_MAX_LENGTH);
     if (!prompt) return { prompt: "", error: "The AI returned nothing. Please try again." };
