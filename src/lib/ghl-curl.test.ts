@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildGhlCurlSnippets } from "./ghl-curl";
+import { buildGhlAgentSystemPrompt, buildGhlCurlSnippets } from "./ghl-curl";
 
 describe("buildGhlCurlSnippets", () => {
   it("builds all 6 snippets with the supplied origin, API key, channel, and sample dish", () => {
@@ -27,5 +27,36 @@ describe("buildGhlCurlSnippets", () => {
     expect(snippets[0]!.curl).toContain("Bearer YOUR_GHL_API_KEY");
     expect(snippets[2]!.curl).toContain('"channel": "phone"');
     expect(snippets[2]!.sampleJson).toContain('"item_name": "Exact Dish Name"');
+  });
+});
+
+describe("buildGhlAgentSystemPrompt", () => {
+  it("builds web_chat prompt with tool rules and restaurant notes", () => {
+    const prompt = buildGhlAgentSystemPrompt({
+      restaurantName: "ABC Pizza",
+      receptionistName: "Maya",
+      channel: "web_chat",
+      agentPrompt: "Recommend the Chicken Pizza for garlic lovers.",
+    });
+
+    expect(prompt).toContain("You are Maya, the AI receptionist for ABC Pizza.");
+    expect(prompt).toContain("CHANNEL STYLE (WEB CHAT):");
+    expect(prompt).toContain('"channel": "web_chat"');
+    expect(prompt).toContain("get_restaurant_context");
+    expect(prompt).toContain("check_availability");
+    expect(prompt).toContain("create_order");
+    expect(prompt).toContain("create_reservation");
+    expect(prompt).toContain("request_callback");
+    expect(prompt).toContain(
+      "RESTAURANT TRAINING & MENU NOTES:\nRecommend the Chicken Pizza for garlic lovers.",
+    );
+  });
+
+  it("omits restaurant notes section when blank and uses phone defaults", () => {
+    const prompt = buildGhlAgentSystemPrompt({});
+    expect(prompt).toContain("You are Ella, the AI receptionist for the restaurant.");
+    expect(prompt).toContain("CHANNEL STYLE (PHONE VOICE CALL):");
+    expect(prompt).toContain('"channel": "phone"');
+    expect(prompt).not.toContain("RESTAURANT TRAINING & MENU NOTES:");
   });
 });

@@ -34,7 +34,7 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
       await Promise.all([
         supabaseAdmin
           .from("restaurants")
-          .select("id, slug, name")
+          .select("id, slug, name, receptionist_name, agent_prompt")
           .eq("id", data.restaurantId)
           .single(),
         supabaseAdmin
@@ -68,6 +68,8 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
     return {
       slug: restaurant?.slug ?? "",
       restaurantName: restaurant?.name ?? "",
+      receptionistName: restaurant?.receptionist_name ?? "Ella",
+      agentPrompt: restaurant?.agent_prompt ?? "",
       sampleDishName: sampleDish?.name ?? "",
       hasOpeningHours: Boolean(openHourRow),
       enabled: row?.enabled ?? false,
@@ -157,7 +159,11 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
         },
       });
     }
-    return { saved: true, webWidgetId: parsedWidget.widgetId, webWidgetScriptUrl: parsedWidget.scriptUrl };
+    return {
+      saved: true,
+      webWidgetId: parsedWidget.widgetId,
+      webWidgetScriptUrl: parsedWidget.scriptUrl,
+    };
   });
 
 export const rotateGhlApiKey = createServerFn({ method: "POST" })
@@ -250,4 +256,81 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
       throw new Error(result.error || "Webhook test failed.");
     }
     return { delivered: true };
+  });
+
+async function persistRestaurantAgentPrompt(options: {
+  restaurantId: string;
+  userId: string;
+  isAdmin: boolean;
+  agentPrompt: string;
+  generatedWithAi: boolean;
+}): Promise<string> {
+  const { AGENT_PROMPT_MAX_LENGTH } = await import("@/lib/agent-prompt");
+  const trimmed = options.agentPrompt.trim().slice(0, AGENT_PROMPT_MAX_LENGTH);
+
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { error } = await supabaseAdmin
+    .from("restaurants")
+    .update({ agent_prompt: trimmed })
+    .eq("id", options.restaurantId);
+  if (error) throw new Error(error.message);
+
+  if (options.isAdmin) {
+    const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
+    await recordAdminAction(supabaseAdmin, options.userId, {
+      action: "restaurant.update",
+      targetType: "restaurant",
+      targetId: options.restaurantId,
+      restaurantId: options.restaurantId,
+      label: await restaurantName(supabaseAdmin, options.restaurantId),
+      details: {
+        fields: ["agent_prompt"],
+        generatedWithAi: options.generatedWithAi,
+        length: trimmed.length,
+      },
+    });
+  }
+
+  return trimmed;
+}
+
+export const generateGhlAgentPrompt = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(restaurantInput)
+  .handler(async ({ data, context }) => {
+    const { isAdmin } = await requireOwnerOrAdmin(context, data.restaurantId);
+    const { writeAgentPrompt } = await import("@/lib/agent-prompt.server");
+    const generated = await writeAgentPrompt(data.restaurantId);
+    if (generated.error || !generated.prompt) {
+      throw new Error(generated.error || "Could not generate AI prompt.");
+    }
+
+    const prompt = await persistRestaurantAgentPrompt({
+      restaurantId: data.restaurantId,
+      userId: context.userId,
+      isAdmin,
+      agentPrompt: generated.prompt,
+      generatedWithAi: true,
+    });
+    return { prompt };
+  });
+
+export const saveGhlAgentPrompt = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      restaurantId: z.string().uuid(),
+      agentPrompt: z.string().trim().max(6000),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { isAdmin } = await requireOwnerOrAdmin(context, data.restaurantId);
+    const agentPrompt = await persistRestaurantAgentPrompt({
+      restaurantId: data.restaurantId,
+      userId: context.userId,
+      isAdmin,
+      agentPrompt: data.agentPrompt,
+      generatedWithAi: false,
+    });
+    return { saved: true, agentPrompt };
   });

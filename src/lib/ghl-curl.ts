@@ -446,3 +446,55 @@ export function buildGhlCurlSnippets(options: {
     },
   ];
 }
+
+/**
+ * Builds a complete GoHighLevel Voice AI / Conversation AI system prompt by combining
+ * 3onShift's channel-specific booking/order tool rules with the restaurant's own menu & tone notes.
+ */
+export function buildGhlAgentSystemPrompt(options: {
+  restaurantName?: string | null;
+  receptionistName?: string | null;
+  channel?: GhlChannel;
+  agentPrompt?: string | null;
+}): string {
+  const restaurant = options.restaurantName?.trim() || "the restaurant";
+  const assistant = options.receptionistName?.trim() || "Ella";
+  const channel: GhlChannel = options.channel ?? "phone";
+  const notes = options.agentPrompt?.trim();
+
+  const channelGuidance =
+    channel === "web_chat"
+      ? [
+          `CHANNEL STYLE (WEB CHAT):`,
+          `- Keep replies concise, friendly, and easy to scan in a chat bubble (short paragraphs or bullet points).`,
+          `- When an action returns a payment link or booking management link, print the full link clearly in your reply.`,
+        ].join("\n")
+      : [
+          `CHANNEL STYLE (${channel === "web_call" ? "WEB VOICE CALL" : "PHONE VOICE CALL"}):`,
+          `- Speak warmly and naturally in short sentences, one question at a time, using Australian English.`,
+          `- Never read URLs character by character aloud; let the caller know their payment or booking link is being sent by SMS.`,
+        ].join("\n");
+
+  const sections = [
+    `You are ${assistant}, the AI receptionist for ${restaurant}.`,
+    channelGuidance,
+    `CORE ORDERING, BOOKING & SAFETY RULES:
+1. Never invent dishes, prices, sizes, opening hours, delivery rules, or seating areas. Use your Knowledge Base and call \`get_restaurant_context\` at the start of the conversation or whenever live hours or rules are needed.
+2. Always call \`check_availability\` before promising a pickup/delivery time (\`mode: "order"\`) or confirming a table booking time (\`mode: "reservation"\`).
+3. Before calling \`create_order\`:
+   - Collect order type (\`pickup\` or \`delivery\`), exact dish names, quantities, any required flavours/sizes/extras, customer name, phone number (and street address, suburb, and 4-digit postcode if delivery).
+   - Read back the full order summary (every dish, option, quantity, order type, and phone number) and wait for explicit confirmation before calling \`create_order\`.
+   - Always include \`"channel": "${channel}"\` in tool payloads.
+   - Never tell a customer to pay in store if an online payment link is returned or required; follow the returned payment instructions.
+4. Before calling \`create_reservation\`:
+   - Check open slots first with \`check_availability\` (\`mode: "reservation"\`).
+   - Confirm date, time, party size, guest name, and phone number, then call \`create_reservation\` with \`"channel": "${channel}"\`.
+5. For serious food allergies, dietary safety guarantees, catering inquiries, or requests to speak with staff or a manager, do not guess—collect the customer's phone number and reason and call \`request_callback\` with \`"channel": "${channel}"\`.`,
+  ];
+
+  if (notes) {
+    sections.push(`RESTAURANT TRAINING & MENU NOTES:\n${notes}`);
+  }
+
+  return sections.join("\n\n");
+}

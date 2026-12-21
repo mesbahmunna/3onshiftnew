@@ -9,6 +9,7 @@ import {
   LoaderCircle,
   RefreshCw,
   Send,
+  Sparkles,
   Terminal,
   Webhook,
 } from "lucide-react";
@@ -18,11 +19,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { buildGhlCurlSnippets, type GhlCurlActionSnippet } from "@/lib/ghl-curl";
+import { AGENT_PROMPT_MAX_LENGTH } from "@/lib/agent-prompt";
+import {
+  buildGhlAgentSystemPrompt,
+  buildGhlCurlSnippets,
+  type GhlCurlActionSnippet,
+} from "@/lib/ghl-curl";
 import type { GhlChannel } from "@/lib/ghl-schemas";
 import {
+  generateGhlAgentPrompt,
   getGhlIntegration,
   rotateGhlApiKey,
+  saveGhlAgentPrompt,
   saveGhlIntegrationSettings,
   testGhlOutboundWebhook,
 } from "@/lib/ghl.functions";
@@ -207,6 +215,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const [draftWebhookUrl, setDraftWebhookUrl] = useState<string | null>(null);
   const [draftWebWidgetInput, setDraftWebWidgetInput] = useState<string | null>(null);
   const [draftWebChannelMode, setDraftWebChannelMode] = useState<GhlWebChannelMode | null>(null);
+  const [draftAgentPrompt, setDraftAgentPrompt] = useState<string | null>(null);
   const [copiedChecklist, setCopiedChecklist] = useState(false);
 
   const query = useQuery({
@@ -219,6 +228,8 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const outboundWebhookUrl = draftWebhookUrl ?? data?.outboundWebhookUrl ?? "";
   const webWidgetInput = draftWebWidgetInput ?? data?.webWidgetId ?? "";
   const webChannelMode = draftWebChannelMode ?? data?.webChannelMode ?? "ghl";
+  const agentPrompt = draftAgentPrompt ?? data?.agentPrompt ?? "";
+  const agentPromptDirty = agentPrompt.trim() !== (data?.agentPrompt ?? "").trim();
   const baseWidgetScriptUrl = data?.webWidgetScriptUrl || DEFAULT_GHL_WIDGET_SCRIPT_URL;
 
   const parsedWidgetResult = (() => {
@@ -289,6 +300,38 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
     onError: (err) => toast.error(err instanceof Error ? err.message : "Webhook test failed"),
   });
 
+  const generatePromptMutation = useMutation({
+    mutationFn: () => generateGhlAgentPrompt({ data: { restaurantId } }),
+    onSuccess: async (res) => {
+      setDraftAgentPrompt(res.prompt);
+      await queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] });
+      toast.success("AI restaurant prompt generated and saved");
+    },
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : "Could not generate AI prompt"),
+  });
+
+  const savePromptMutation = useMutation({
+    mutationFn: () => saveGhlAgentPrompt({ data: { restaurantId, agentPrompt } }),
+    onSuccess: async (res) => {
+      setDraftAgentPrompt(res.agentPrompt);
+      await queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] });
+      toast.success("Restaurant AI prompt notes saved");
+    },
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : "Could not save AI prompt notes"),
+  });
+
+  function handleGeneratePrompt() {
+    if (
+      agentPrompt.trim() &&
+      !window.confirm("Replace the current restaurant prompt notes with a new draft written by AI?")
+    ) {
+      return;
+    }
+    generatePromptMutation.mutate();
+  }
+
   if (query.isLoading) {
     return (
       <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
@@ -307,6 +350,12 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   }
 
   const kbUrl = `${origin}/kb/${data.slug}`;
+  const ghlSystemPrompt = buildGhlAgentSystemPrompt({
+    restaurantName: data.restaurantName,
+    receptionistName: data.receptionistName,
+    channel: curlChannel,
+    agentPrompt,
+  });
   const curlSnippets = buildGhlCurlSnippets({
     origin,
     apiKey: curlApiKey || revealedKey,
@@ -534,7 +583,8 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             onChange={(e) => setDraftWebhookUrl(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            3onShift sends signed JSON events (<code className="rounded bg-muted px-1">order.created</code>,{" "}
+            3onShift sends signed JSON events (
+            <code className="rounded bg-muted px-1">order.created</code>,{" "}
             <code className="rounded bg-muted px-1">order.paid</code>,{" "}
             <code className="rounded bg-muted px-1">order.refunded</code>,{" "}
             <code className="rounded bg-muted px-1">order.status_changed</code>,{" "}
@@ -543,9 +593,14 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             <code className="rounded bg-muted px-1">data.customer_phone</code>, and a ready-to-send{" "}
             <code className="rounded bg-muted px-1">data.sms_text</code>. In GHL&apos;s{" "}
             <strong>Send SMS</strong> workflow action, set <strong>To</strong> ={" "}
-            <code className="rounded bg-muted px-1">{"{{inboundWebhookRequest.data.customer_phone}}"}</code>{" "}
+            <code className="rounded bg-muted px-1">
+              {"{{inboundWebhookRequest.data.customer_phone}}"}
+            </code>{" "}
             and <strong>Message</strong> ={" "}
-            <code className="rounded bg-muted px-1">{"{{inboundWebhookRequest.data.sms_text}}"}</code>.
+            <code className="rounded bg-muted px-1">
+              {"{{inboundWebhookRequest.data.sms_text}}"}
+            </code>
+            .
           </p>
         </div>
 
@@ -617,7 +672,8 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             <li>
               <strong className="text-foreground">Conversation AI (Web Chat):</strong> Enable
               Conversation AI on your Chat Widget using the same Knowledge Base + Custom Actions
-              passing <code className="rounded bg-background px-1 py-0.5">"channel": "web_chat"</code>.
+              passing{" "}
+              <code className="rounded bg-background px-1 py-0.5">"channel": "web_chat"</code>.
             </li>
             <li>
               <strong className="text-foreground">Chat &amp; Voice Widget:</strong> Copy your{" "}
@@ -628,19 +684,140 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
         </div>
 
         <div className="space-y-4 rounded-xl border bg-muted/20 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="flex items-center gap-2 text-sm font-semibold">
+                <Sparkles className="size-4 text-primary" />
+                GHL AI Agent Prompt (Voice AI &amp; Conversation AI)
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Generate menu &amp; tone notes for this restaurant, then copy the complete system
+                prompt into GHL <strong>Voice AI → Agent Goals / Prompt</strong> or{" "}
+                <strong>Conversation AI → Agent Instructions</strong>.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={generatePromptMutation.isPending}
+                onClick={handleGeneratePrompt}
+              >
+                {generatePromptMutation.isPending ? (
+                  <LoaderCircle className="size-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="size-3.5" />
+                )}
+                {generatePromptMutation.isPending ? "Generating…" : "Generate with AI"}
+              </Button>
+              <SmallCopyButton label="GHL Prompt" value={ghlSystemPrompt} />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label className="text-xs font-medium">
+              Target AI Channel (updates Prompt &amp; cURL below)
+            </Label>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: "phone", label: "Phone (phone)" },
+                  { id: "web_call", label: "Web Call (web_call)" },
+                  { id: "web_chat", label: "Web Chat (web_chat)" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setCurlChannel(opt.id)}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    curlChannel === opt.id
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "bg-background text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={`ghl-agent-notes-${restaurantId}`} className="text-xs font-medium">
+                  Restaurant Menu &amp; Tone Notes (synced with Settings &amp; AI training)
+                </Label>
+                <span className="text-[11px] text-muted-foreground">
+                  {agentPrompt.length}/{AGENT_PROMPT_MAX_LENGTH}
+                </span>
+              </div>
+              <Textarea
+                id={`ghl-agent-notes-${restaurantId}`}
+                rows={10}
+                maxLength={AGENT_PROMPT_MAX_LENGTH}
+                disabled={generatePromptMutation.isPending}
+                value={agentPrompt}
+                onChange={(e) => setDraftAgentPrompt(e.target.value)}
+                placeholder="Click 'Generate with AI' to study this restaurant's menu and hours, or write custom guidance here."
+                className="bg-background text-xs"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] text-muted-foreground">
+                  Generate with AI automatically saves notes here.
+                </p>
+                {agentPromptDirty && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={savePromptMutation.isPending}
+                    onClick={() => savePromptMutation.mutate()}
+                  >
+                    {savePromptMutation.isPending ? (
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                    ) : null}
+                    Save notes
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor={`ghl-full-prompt-${restaurantId}`} className="text-xs font-medium">
+                Ready-to-Paste GHL Prompt ({curlChannel})
+              </Label>
+              <Textarea
+                id={`ghl-full-prompt-${restaurantId}`}
+                readOnly
+                rows={10}
+                value={ghlSystemPrompt}
+                className="bg-background font-mono text-[11px]"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Includes channel rules, read-back confirmation, payment link handling, allergy
+                callback rules, and your restaurant notes above.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4 rounded-xl border bg-muted/20 p-4">
           <div className="space-y-1">
             <p className="flex items-center gap-2 text-sm font-semibold">
               <Terminal className="size-4 text-primary" />
               GHL Import cURL Snippets &amp; 4-Tab Custom Action Guide
             </p>
             <p className="text-xs text-muted-foreground">
-              In GHL Voice AI → <strong>Custom action</strong>, open <strong>Connect to API → Import cURL</strong>{" "}
-              and paste actions 1–5 below one by one. Because GHL clears non-auth tabs on import, always
-              re-paste your <code className="rounded bg-background px-1">ghl_...</code> key in the{" "}
-              <strong>Authentication → Bearer Token</strong> tab afterward, copy the General tab values +
-              AI field descriptions inside each card, then paste the <strong>Sample Request JSON Body</strong>{" "}
-              in <strong>Test &amp; deploy</strong> to test with HTTP{" "}
-              <code className="rounded bg-background px-1">200</code>.
+              In GHL Voice AI → <strong>Custom action</strong>, open{" "}
+              <strong>Connect to API → Import cURL</strong> and paste actions 1–5 below one by one.
+              Because GHL clears non-auth tabs on import, always re-paste your{" "}
+              <code className="rounded bg-background px-1">ghl_...</code> key in the{" "}
+              <strong>Authentication → Bearer Token</strong> tab afterward, copy the General tab
+              values + AI field descriptions inside each card, then paste the{" "}
+              <strong>Sample Request JSON Body</strong> in <strong>Test &amp; deploy</strong> to
+              test with HTTP <code className="rounded bg-background px-1">200</code>.
             </p>
             {(!data.hasOpeningHours || !data.sampleDishName) && (
               <p className="mt-1 rounded-lg border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-foreground">
