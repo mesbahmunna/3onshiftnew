@@ -403,18 +403,13 @@ export async function confirmOrder(context: VoiceToolContext, input: unknown) {
     .eq("id", existing.id);
   if (order.source !== "test") {
     const { sendOrderConfirmationText } = await import("@/lib/order-text.server");
-    await sendOrderConfirmationText(order.id);
-    const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
-    void emitGhlEvent(context.restaurant.id, "order.created", {
-      order_id: order.id,
-      order_number: order.order_number,
-      order_type: order.order_type,
-      status: order.status,
-      customer_name: order.customer_name,
-      customer_phone: order.customer_phone,
-      total_cents: order.total_cents,
-      requested_at: order.requested_at,
+    const smsOutcome = await sendOrderConfirmationText(order.id);
+    const { dispatchOrderCreatedToGhl } = await import("@/lib/ghl-outbound.server");
+    await dispatchOrderCreatedToGhl({
+      restaurant: context.restaurant,
+      order,
       items: payload.item_snapshots,
+      ensurePaymentLinkIfNotSentByTwilio: smsOutcome.status !== "sent",
     });
   }
   return {

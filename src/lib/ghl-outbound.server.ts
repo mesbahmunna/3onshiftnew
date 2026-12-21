@@ -1,3 +1,7 @@
+import { buildOrderConfirmationText } from "@/lib/order-text";
+import { createOrderPaymentLink, markPaymentLinkSent } from "@/lib/order-payments.server";
+import { formatAuNumber, normaliseAuNumber } from "@/lib/phone-rules";
+
 export type GhlOutboundEventType =
   | "order.created"
   | "order.status_changed"
@@ -6,6 +10,48 @@ export type GhlOutboundEventType =
   | "reservation.created"
   | "reservation.status_changed"
   | "ghl.test";
+
+export type GhlOrderWebhookItem = {
+  name: string;
+  quantity: number;
+  options: Array<{ name: string } | string>;
+};
+
+export function buildGhlOrderSmsMessage(input: {
+  restaurantName: string;
+  restaurantPhone: string;
+  orderNumber: string;
+  customerName: string;
+  orderType: "pickup" | "delivery";
+  totalCents: number;
+  requestedAt: string | null;
+  timezone: string;
+  readyMinutes: number;
+  items: GhlOrderWebhookItem[];
+  paymentUrl?: string | null;
+}): string {
+  const contact = normaliseAuNumber(input.restaurantPhone);
+  const formattedPhone = contact ? formatAuNumber(contact) : input.restaurantPhone;
+  return buildOrderConfirmationText({
+    restaurantName: input.restaurantName,
+    restaurantPhone: formattedPhone,
+    orderNumber: input.orderNumber,
+    customerName: input.customerName,
+    orderType: input.orderType,
+    totalCents: input.totalCents,
+    requestedAt: input.requestedAt,
+    timezone: input.timezone,
+    readyMinutes: input.readyMinutes,
+    items: input.items.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      options: item.options
+        .map((opt) => (typeof opt === "string" ? opt : opt.name))
+        .filter(Boolean),
+    })),
+    ...(input.paymentUrl ? { paymentUrl: input.paymentUrl } : {}),
+  });
+}
 
 export function isValidGhlWebhookUrl(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
@@ -117,4 +163,102 @@ export async function emitGhlEvent(
     console.error("GHL outbound webhook failed:", event, message);
     return { delivered: false, error: message };
   }
+}
+
+/**
+ * Ensures an order has a Stripe /pay/<token> link when GHL handles customer SMS,
+ * formats a ready-to-send confirmation `sms_text`, and pushes `order.created` to GHL.
+ */
+export async function dispatchOrderCreatedToGhl(input: {
+  restaurant: {
+    id: string;
+    name: string;
+    phone: string;
+    timezone: string;
+    pickup_preparation_minutes: number;
+    delivery_eta_minutes: number;
+  };
+  order: {
+    id: string;
+    order_number: string;
+    order_type: "pickup" | "delivery";
+    status: string;
+    payment_status: string;
+    customer_name: string;
+    customer_phone: string;
+    total_cents: number;
+    requested_at: string | null;
+  };
+  items: GhlOrderWebhookItem[];
+  channel?: string;
+  payment?: { url: string; expiresAt: string } | null;
+  ensurePaymentLinkIfNotSentByTwilio?: boolean;
+  forcePaymentLink?: boolean;
+}): Promise<{ payment: { url: string; expiresAt: string } | null; smsText: string }> {
+  let payment = input.payment ?? null;
+
+  if (!payment && (input.forcePaymentLink || input.ensurePaymentLinkIfNotSentByTwilio)) {
+    let shouldCreate = Boolean(input.forcePaymentLink);
+    if (!shouldCreate && input.ensurePaymentLinkIfNotSentByTwilio) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { data: cfg } = await supabaseAdmin
+          .from("restaurant_ghl_integrations")
+          .select("enabled, outbound_webhook_url")
+          .eq("restaurant_id", input.restaurant.id)
+          .maybeSingle();
+        shouldCreate = Boolean(cfg?.enabled && isValidGhlWebhookUrl(cfg.outbound_webhook_url));
+      } catch {
+        shouldCreate = false;
+      }
+    }
+
+    if (shouldCreate) {
+      payment = await createOrderPaymentLink({
+        id: input.order.id,
+        restaurant_id: input.restaurant.id,
+        total_cents: input.order.total_cents,
+      });
+      if (payment) {
+        await markPaymentLinkSent(input.order.id, payment.expiresAt);
+      }
+    }
+  }
+
+  const smsText = buildGhlOrderSmsMessage({
+    restaurantName: input.restaurant.name,
+    restaurantPhone: input.restaurant.phone,
+    orderNumber: input.order.order_number,
+    customerName: input.order.customer_name,
+    orderType: input.order.order_type,
+    totalCents: input.order.total_cents,
+    requestedAt: input.order.requested_at,
+    timezone: input.restaurant.timezone,
+    readyMinutes:
+      input.order.order_type === "delivery"
+        ? input.restaurant.delivery_eta_minutes
+        : input.restaurant.pickup_preparation_minutes,
+    items: input.items,
+    paymentUrl: payment?.url ?? null,
+  });
+
+  await emitGhlEvent(input.restaurant.id, "order.created", {
+    order_id: input.order.id,
+    order_number: input.order.order_number,
+    order_type: input.order.order_type,
+    ...(input.channel ? { channel: input.channel } : {}),
+    status: input.order.status,
+    payment_status: payment ? "link_sent" : input.order.payment_status,
+    payment_url: payment?.url ?? null,
+    payment_expires_at: payment?.expiresAt ?? null,
+    sms_text: smsText,
+    customer_name: input.order.customer_name,
+    customer_phone: input.order.customer_phone,
+    total_cents: input.order.total_cents,
+    total_aud: `$${(input.order.total_cents / 100).toFixed(2)}`,
+    requested_at: input.order.requested_at,
+    items: input.items,
+  });
+
+  return { payment, smsText };
 }

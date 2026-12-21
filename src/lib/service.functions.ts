@@ -57,7 +57,7 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     if (eventError) throw new Error(eventError.message);
     if (order.source !== "test") {
       const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
-      void emitGhlEvent(data.restaurantId, "order.status_changed", {
+      await emitGhlEvent(data.restaurantId, "order.status_changed", {
         order_id: order.id,
         order_number: order.order_number,
         status: order.status,
@@ -277,7 +277,7 @@ export const updateReservationStatus = createServerFn({ method: "POST" })
     if (!reservation) throw new Error("This booking has already changed. Check its latest status and try again.");
     if (reservation.source !== "test") {
       const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
-      void emitGhlEvent(data.restaurantId, "reservation.status_changed", {
+      await emitGhlEvent(data.restaurantId, "reservation.status_changed", {
         reservation_id: reservation.id,
         reservation_number: reservation.reservation_number,
         status: reservation.status,

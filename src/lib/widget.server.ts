@@ -100,7 +100,7 @@ export async function getPublicWidgetRestaurant(slug: string) {
   const { data: restaurant, error } = await supabaseAdmin
     .from("restaurants")
     .select(
-      "id, name, slug, created_by, ai_paused, receptionist_name, greeting, cuisine_type, suburb, state, timezone, voice, pickup_enabled, delivery_enabled, reservations_enabled, reservation_max_party_size, reservation_advance_days, reservation_slot_minutes, reservation_capacity, reservation_min_party_size, reservation_notice_minutes, reservation_requires_approval, reservation_custom_question, reservation_question_required, reservation_guest_email_required, reservation_self_service_enabled, reservation_seating_enabled",
+      "id, name, slug, phone, pickup_preparation_minutes, delivery_eta_minutes, created_by, ai_paused, receptionist_name, greeting, cuisine_type, suburb, state, timezone, voice, pickup_enabled, delivery_enabled, reservations_enabled, reservation_max_party_size, reservation_advance_days, reservation_slot_minutes, reservation_capacity, reservation_min_party_size, reservation_notice_minutes, reservation_requires_approval, reservation_custom_question, reservation_question_required, reservation_guest_email_required, reservation_self_service_enabled, reservation_seating_enabled",
     )
     .eq("slug", slug)
     .maybeSingle();
@@ -363,7 +363,7 @@ export async function createPublicWidgetOrder(input: {
   const { data: restaurant, error: restErr } = await supabaseAdmin
     .from("restaurants")
     .select(
-      "id, name, timezone, ai_paused, pickup_enabled, delivery_enabled, delivery_fee_cents, delivery_minimum_cents, pickup_preparation_minutes, pickup_notice_minutes, delivery_eta_minutes",
+      "id, name, phone, timezone, ai_paused, pickup_enabled, delivery_enabled, delivery_fee_cents, delivery_minimum_cents, pickup_preparation_minutes, pickup_notice_minutes, delivery_eta_minutes",
     )
     .eq("slug", input.slug)
     .maybeSingle();
@@ -447,7 +447,9 @@ export async function createPublicWidgetOrder(input: {
       total_cents: totalCents,
       source: "ai",
     })
-    .select("id, order_number, order_type, requested_at, total_cents, customer_name, status")
+    .select(
+      "id, order_number, order_type, requested_at, total_cents, customer_name, customer_phone, status, payment_status",
+    )
     .single();
 
   if (orderErr || !order) throw new Error(orderErr?.message ?? "Could not place order");
@@ -471,18 +473,14 @@ export async function createPublicWidgetOrder(input: {
   }
 
   const { sendOrderConfirmationText } = await import("@/lib/order-text.server");
-  await sendOrderConfirmationText(order.id);
-  const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
-  void emitGhlEvent(restaurant.id, "order.created", {
-    order_id: order.id,
-    order_number: order.order_number,
-    order_type: order.order_type,
-    status: order.status,
-    customer_name: order.customer_name,
-    customer_phone: input.customerPhone.trim(),
-    total_cents: order.total_cents,
-    requested_at: order.requested_at,
+  const smsOutcome = await sendOrderConfirmationText(order.id);
+  const { dispatchOrderCreatedToGhl } = await import("@/lib/ghl-outbound.server");
+  await dispatchOrderCreatedToGhl({
+    restaurant,
+    order,
     items,
+    channel: "website_chat",
+    ensurePaymentLinkIfNotSentByTwilio: smsOutcome.status !== "sent",
   });
   return order;
 }

@@ -536,9 +536,18 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             onChange={(e) => setDraftWebhookUrl(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Optional: 3onShift sends signed JSON events (`order.created`, `order.paid`,
-            `order.refunded`, `order.status_changed`, `reservation.created`,
-            `reservation.status_changed`) to this GHL workflow trigger.
+            3onShift sends signed JSON events (<code className="rounded bg-muted px-1">order.created</code>,{" "}
+            <code className="rounded bg-muted px-1">order.paid</code>,{" "}
+            <code className="rounded bg-muted px-1">order.refunded</code>,{" "}
+            <code className="rounded bg-muted px-1">order.status_changed</code>,{" "}
+            <code className="rounded bg-muted px-1">reservation.created</code>) including{" "}
+            <code className="rounded bg-muted px-1">data.payment_url</code>,{" "}
+            <code className="rounded bg-muted px-1">data.customer_phone</code>, and a ready-to-send{" "}
+            <code className="rounded bg-muted px-1">data.sms_text</code>. In GHL&apos;s{" "}
+            <strong>Send SMS</strong> workflow action, set <strong>To</strong> ={" "}
+            <code className="rounded bg-muted px-1">{"{{inboundWebhookRequest.data.customer_phone}}"}</code>{" "}
+            and <strong>Message</strong> ={" "}
+            <code className="rounded bg-muted px-1">{"{{inboundWebhookRequest.data.sms_text}}"}</code>.
           </p>
         </div>
 

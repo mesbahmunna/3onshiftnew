@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { resolveGhlOrderItems } from "@/lib/ghl-menu-match";
-import { emitGhlEvent } from "@/lib/ghl-outbound.server";
+import { dispatchOrderCreatedToGhl, emitGhlEvent } from "@/lib/ghl-outbound.server";
 import {
   ghlAvailabilitySchema,
   ghlCallLogSchema,
@@ -18,7 +18,6 @@ import {
   normaliseGhlWebChannelMode,
   type PublicGhlWebWidget,
 } from "@/lib/ghl-widget";
-import { createOrderPaymentLink, markPaymentLinkSent } from "@/lib/order-payments.server";
 import { requireOrderTime, checkOrderTime } from "@/lib/order-timing";
 import { PHONE_PUBLIC_ORIGIN, resolveCustomerDetails } from "@/lib/phone-rules";
 import {
@@ -541,35 +540,19 @@ export async function createGhlOrder(
     throw new Error(itemsErr.message);
   }
 
-  let payment: { url: string; expiresAt: string } | null = null;
   let smsSent = false;
   if (integration.send_twilio_sms) {
     const { sendOrderConfirmationText } = await import("@/lib/order-text.server");
     const smsOutcome = await sendOrderConfirmationText(order.id);
     smsSent = smsOutcome.status === "sent";
   }
-  if (!smsSent) {
-    payment = await createOrderPaymentLink(order);
-    if (payment) {
-      await markPaymentLinkSent(order.id, payment.expiresAt);
-    }
-  }
 
-  await emitGhlEvent(restaurant.id, "order.created", {
-    order_id: order.id,
-    order_number: order.order_number,
-    order_type: order.order_type,
-    channel: parsed.channel,
-    status: order.status,
-    payment_status: payment ? "link_sent" : order.payment_status,
-    payment_url: payment?.url ?? null,
-    payment_expires_at: payment?.expiresAt ?? null,
-    customer_name: order.customer_name,
-    customer_phone: order.customer_phone,
-    total_cents: order.total_cents,
-    total_aud: formatAud(order.total_cents),
-    requested_at: order.requested_at,
+  const { payment, smsText } = await dispatchOrderCreatedToGhl({
+    restaurant,
+    order,
     items,
+    channel: parsed.channel,
+    forcePaymentLink: !smsSent,
   });
 
   return {
@@ -588,6 +571,7 @@ export async function createGhlOrder(
     total_aud: formatAud(totalCents),
     payment_url: payment?.url ?? null,
     payment_expires_at: payment?.expiresAt ?? null,
+    sms_text: smsText,
     items: items.map((i) => ({
       name: i.name,
       quantity: i.quantity,
