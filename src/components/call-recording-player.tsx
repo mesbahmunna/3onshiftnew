@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { LoaderCircle, Play, Trash2 } from "lucide-react";
+import { LoaderCircle, Play, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -16,7 +16,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { formatRecordingLength } from "@/lib/call-recording-rules";
-import { deleteCallRecording, getCallRecordingUrl } from "@/lib/call-recordings.functions";
+import {
+  deleteCallRecording,
+  getCallRecordingUrl,
+  syncCallFromGhl,
+} from "@/lib/call-recordings.functions";
 import { formatDateTime } from "@/lib/format";
 
 export type CallRecordingSummary = {
@@ -129,5 +133,64 @@ export function CallRecordingPlayer({
         Deleted automatically on {formatDateTime(recording.expires_at, timezone)}.
       </p>
     </div>
+  );
+}
+
+/** Fetches the latest recording and conversation transcript for a synced call/chat log. */
+export function SyncCallLogsButton({
+  callId,
+  restaurantId,
+  purpose,
+  variant = "outline",
+  size = "sm",
+}: {
+  callId: string;
+  restaurantId: string;
+  purpose?: string | null;
+  variant?: "outline" | "ghost" | "secondary";
+  size?: "sm" | "default";
+}) {
+  const queryClient = useQueryClient();
+  const syncFn = useServerFn(syncCallFromGhl);
+  const sync = useMutation({
+    mutationFn: () => syncFn({ data: { callId } }),
+    onSuccess: async (res) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["calls", restaurantId] }),
+        queryClient.invalidateQueries({ queryKey: ["orders", restaurantId] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-activity"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-restaurant", restaurantId] }),
+      ]);
+      if (res.hasRecording && res.hasTranscript) {
+        toast.success("Recording and transcript synced");
+      } else if (res.hasRecording) {
+        toast.success("Call recording synced");
+      } else if (res.hasTranscript) {
+        toast.success("Conversation transcript synced");
+      } else {
+        toast.message("Checked logs — recording or transcript is not ready yet");
+      }
+    },
+    onError: (error) => toast.error(message(error)),
+  });
+
+  const label =
+    purpose === "ghl_web_chat" ? "Fetch chat transcript" : "Fetch recording & transcript";
+
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      size={size}
+      disabled={sync.isPending}
+      onClick={() => sync.mutate()}
+    >
+      {sync.isPending ? (
+        <LoaderCircle className="size-3.5 animate-spin" />
+      ) : (
+        <RefreshCw className="size-3.5" />
+      )}
+      {label}
+    </Button>
   );
 }

@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { AdminHistoryList } from "@/components/admin-history-list";
 import { AdminNotes } from "@/components/admin-notes";
 import { AdminAiTraining } from "@/components/admin-ai-training";
-import { CallRecordingPlayer } from "@/components/call-recording-player";
+import { CallRecordingPlayer, SyncCallLogsButton } from "@/components/call-recording-player";
+import { needsCallLogSync } from "@/lib/call-recording-rules";
 import { GhlIntegrationPanel } from "@/components/ghl-integration-panel";
 import {
   AdminMenuTools,
@@ -266,6 +267,7 @@ function AdminRestaurantDetailPage() {
             reservations={data.reservations}
             callbacks={data.callbacks}
             timezone={r.timezone}
+            ghlRestSyncConfigured={data.ghlRestSyncConfigured}
           />
         </TabsContent>
 
@@ -1258,12 +1260,14 @@ function AdminRestaurantActivityTab({
   reservations,
   callbacks,
   timezone,
+  ghlRestSyncConfigured,
 }: {
   calls: DetailData["calls"];
   orders: DetailData["orders"];
   reservations: DetailData["reservations"];
   callbacks: DetailData["callbacks"];
   timezone: string;
+  ghlRestSyncConfigured: boolean;
 }) {
   const [openCallId, setOpenCallId] = useState<string | null>(null);
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
@@ -1284,16 +1288,25 @@ function AdminRestaurantActivityTab({
                       {formatDateTime(c.started_at, timezone)} · {c.outcome}
                     </p>
                   </div>
-                  {(c.transcript || c.summary) && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setOpenCallId(expanded ? null : c.id)}
-                    >
-                      {expanded ? "Hide log" : "Transcript"}
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ghlRestSyncConfigured && needsCallLogSync(c) && (
+                      <SyncCallLogsButton
+                        callId={c.id}
+                        restaurantId={c.restaurant_id}
+                        purpose={c.purpose}
+                      />
+                    )}
+                    {(c.transcript || c.summary) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setOpenCallId(expanded ? null : c.id)}
+                      >
+                        {expanded ? "Hide log" : "Transcript"}
+                      </Button>
+                    )}
+                  </div>
                 </div>
                 {c.call_recordings.map((recording) => (
                   <CallRecordingPlayer
@@ -1342,16 +1355,25 @@ function AdminRestaurantActivityTab({
                       {formatAud(o.total_cents)} · {o.status}
                     </p>
                   </div>
-                  {o.call && (o.call.transcript || o.call.summary) && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setOpenOrderId(expanded ? null : o.id)}
-                    >
-                      {expanded ? "Hide log" : "Transcript"}
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ghlRestSyncConfigured && o.call && needsCallLogSync(o.call) && (
+                      <SyncCallLogsButton
+                        callId={o.call.id}
+                        restaurantId={o.restaurant_id}
+                        purpose={o.call.purpose}
+                      />
+                    )}
+                    {o.call && (o.call.transcript || o.call.summary) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setOpenOrderId(expanded ? null : o.id)}
+                      >
+                        {expanded ? "Hide log" : "Transcript"}
+                      </Button>
+                    )}
+                  </div>
                 </div>
                 {o.call?.call_recordings.map((recording) => (
                   <CallRecordingPlayer

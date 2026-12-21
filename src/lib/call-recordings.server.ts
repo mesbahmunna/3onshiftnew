@@ -128,6 +128,75 @@ export async function resolvePlayableRecordingUrl(recording: {
   return null;
 }
 
+async function upsertGhlCallRecordingRow(input: {
+  restaurantId: string;
+  callId: string;
+  startedAt?: string | null | undefined;
+  storagePath: string | null;
+  externalUrl: string | null;
+  durationSeconds?: number | null | undefined;
+}): Promise<void> {
+  const db = await admin();
+  const { data: restaurant } = await db
+    .from("restaurants")
+    .select("call_recording_retention_days")
+    .eq("id", input.restaurantId)
+    .maybeSingle();
+  const retentionDays = restaurant?.call_recording_retention_days ?? 30;
+  const startedMs = input.startedAt ? new Date(input.startedAt).getTime() : Date.now();
+  const expiresAt = recordingExpiry(
+    Number.isFinite(startedMs) ? startedMs : Date.now(),
+    retentionDays,
+  ).toISOString();
+
+  const { error } = await db.from("call_recordings").upsert(
+    {
+      call_id: input.callId,
+      restaurant_id: input.restaurantId,
+      provider_recording_id: `ghl:${input.callId}`,
+      storage_path: input.storagePath,
+      external_url: input.externalUrl,
+      duration_seconds: input.durationSeconds ?? null,
+      status: "ready",
+      expires_at: expiresAt,
+    },
+    { onConflict: "provider_recording_id" },
+  );
+  if (error) {
+    console.error("Could not save GHL call recording", error.message);
+  }
+}
+
+/**
+ * Uploads an already-fetched GHL recording audio buffer into private Supabase Storage.
+ */
+export async function saveGhlAudioBufferRecording(input: {
+  restaurantId: string;
+  callId: string;
+  startedAt?: string | null;
+  buffer: Buffer;
+  contentType: string;
+  durationSeconds?: number | null;
+}): Promise<void> {
+  const db = await admin();
+  const path = recordingStoragePath(input.restaurantId, input.callId, "ghl");
+  const { error: uploadErr } = await db.storage
+    .from(RECORDING_BUCKET)
+    .upload(path, input.buffer, { contentType: input.contentType, upsert: true });
+  if (uploadErr) {
+    throw new Error(uploadErr.message);
+  }
+
+  await upsertGhlCallRecordingRow({
+    restaurantId: input.restaurantId,
+    callId: input.callId,
+    startedAt: input.startedAt,
+    storagePath: path,
+    externalUrl: null,
+    durationSeconds: input.durationSeconds,
+  });
+}
+
 /**
  * Saves an external HTTPS recording (for example from GoHighLevel Voice AI) against a call row.
  * Tries copying audio into private Supabase storage first, falling back to `external_url`.
@@ -143,19 +212,6 @@ export async function saveExternalCallRecording(input: {
   if (!url.toLowerCase().startsWith("https://")) return;
 
   const db = await admin();
-  const { data: restaurant } = await db
-    .from("restaurants")
-    .select("call_recording_retention_days")
-    .eq("id", input.restaurantId)
-    .maybeSingle();
-  const retentionDays = restaurant?.call_recording_retention_days ?? 30;
-  const startedMs = input.startedAt ? new Date(input.startedAt).getTime() : Date.now();
-  const expiresAt = recordingExpiry(
-    Number.isFinite(startedMs) ? startedMs : Date.now(),
-    retentionDays,
-  ).toISOString();
-
-  const providerRecordingId = `ghl:${input.callId}`;
   const path = recordingStoragePath(input.restaurantId, input.callId, "ghl");
   let storagePath: string | null = null;
   let contentType = "audio/mpeg";
@@ -186,22 +242,14 @@ export async function saveExternalCallRecording(input: {
     // External host unavailable or auth-protected; keep direct HTTPS URL fallback below.
   }
 
-  const { error } = await db.from("call_recordings").upsert(
-    {
-      call_id: input.callId,
-      restaurant_id: input.restaurantId,
-      provider_recording_id: providerRecordingId,
-      storage_path: storagePath,
-      external_url: storagePath ? null : url,
-      duration_seconds: input.durationSeconds ?? null,
-      status: "ready",
-      expires_at: expiresAt,
-    },
-    { onConflict: "provider_recording_id" },
-  );
-  if (error) {
-    console.error("Could not save GHL call recording", error.message);
-  }
+  await upsertGhlCallRecordingRow({
+    restaurantId: input.restaurantId,
+    callId: input.callId,
+    startedAt: input.startedAt,
+    storagePath,
+    externalUrl: storagePath ? null : url,
+    durationSeconds: input.durationSeconds,
+  });
 }
 
 /** Removes the audio first, then its entry, so an entry never points at audio that still exists unnoticed. */

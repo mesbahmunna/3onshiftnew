@@ -12,7 +12,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeading } from "@/components/app-shell";
-import { CallRecordingPlayer } from "@/components/call-recording-player";
+import { CallRecordingPlayer, SyncCallLogsButton } from "@/components/call-recording-player";
+import { needsCallLogSync } from "@/lib/call-recording-rules";
+import { getCallLogSyncStatus } from "@/lib/call-recordings.functions";
 import { KitchenTicket } from "@/components/kitchen-ticket";
 import { useRestaurant } from "@/components/restaurant-provider";
 import { Badge } from "@/components/ui/badge";
@@ -68,8 +70,14 @@ function OrdersPage() {
     queryKey: ["orders", restaurant!.id],
     queryFn: () => getOrders({ data: { restaurantId: restaurant!.id } }),
   });
+  const syncStatus = useQuery({
+    queryKey: ["call-sync-status", restaurant!.id],
+    queryFn: () => getCallLogSyncStatus({ data: { restaurantId: restaurant!.id } }),
+  });
+  const canSyncLogs = syncStatus.data?.enabled ?? false;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [transcriptOrder, setTranscriptOrder] = useState<Order | null>(null);
+  const [transcriptOrderId, setTranscriptOrderId] = useState<string | null>(null);
+  const transcriptOrder = orders.find((o) => o.id === transcriptOrderId) ?? null;
   const [showTestOrder, setShowTestOrder] = useState(false);
   const active = orders.filter((order) => !["completed", "cancelled"].includes(order.status));
   const selected =
@@ -212,12 +220,23 @@ function OrdersPage() {
                     <Printer className="size-4" /> View ticket
                   </Button>
                   {(order.call?.transcript || order.call?.summary) && (
-                    <Button size="sm" variant="outline" onClick={() => setTranscriptOrder(order)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setTranscriptOrderId(order.id)}
+                    >
                       <MessageSquareText className="size-4" />{" "}
                       {order.call.purpose === "ghl_web_chat"
                         ? "Chat transcript"
                         : "Call transcript"}
                     </Button>
+                  )}
+                  {canSyncLogs && order.call && needsCallLogSync(order.call) && (
+                    <SyncCallLogsButton
+                      callId={order.call.id}
+                      restaurantId={restaurant!.id}
+                      purpose={order.call.purpose}
+                    />
                   )}
                   {!["completed", "cancelled"].includes(order.status) && (
                     <Button
@@ -244,13 +263,23 @@ function OrdersPage() {
                 {selected.call &&
                   (selected.call.recordings.length > 0 ||
                     selected.call.summary ||
-                    selected.call.transcript) && (
+                    selected.call.transcript ||
+                    (canSyncLogs && needsCallLogSync(selected.call))) && (
                     <div className="no-print space-y-3 border-t pt-4">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        {selected.call.purpose === "ghl_web_chat"
-                          ? "Web chat log"
-                          : "Call recording & transcript"}
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          {selected.call.purpose === "ghl_web_chat"
+                            ? "Web chat log"
+                            : "Call recording & transcript"}
+                        </p>
+                        {canSyncLogs && needsCallLogSync(selected.call) && (
+                          <SyncCallLogsButton
+                            callId={selected.call.id}
+                            restaurantId={restaurant!.id}
+                            purpose={selected.call.purpose}
+                          />
+                        )}
+                      </div>
                       {selected.call.recordings.map((recording) => (
                         <CallRecordingPlayer
                           key={recording.id}
@@ -284,7 +313,7 @@ function OrdersPage() {
       <Dialog
         open={Boolean(transcriptOrder)}
         onOpenChange={(open) => {
-          if (!open) setTranscriptOrder(null);
+          if (!open) setTranscriptOrderId(null);
         }}
       >
         <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
@@ -301,6 +330,15 @@ function OrdersPage() {
           </DialogHeader>
           {transcriptOrder?.call && (
             <div className="space-y-4 text-sm">
+              {canSyncLogs && needsCallLogSync(transcriptOrder.call) && (
+                <div>
+                  <SyncCallLogsButton
+                    callId={transcriptOrder.call.id}
+                    restaurantId={restaurant!.id}
+                    purpose={transcriptOrder.call.purpose}
+                  />
+                </div>
+              )}
               {transcriptOrder.call.recordings.map((recording) => (
                 <CallRecordingPlayer
                   key={recording.id}

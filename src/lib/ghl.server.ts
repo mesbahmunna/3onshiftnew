@@ -911,6 +911,8 @@ export async function recordGhlCallLog(restaurant: Restaurant, rawBody: unknown)
       recordingUrl: parsed.recording_url,
       durationSeconds: parsed.usage_seconds || null,
     });
+  } else {
+    void syncCallFromGhlRest(savedCallId).catch(() => undefined);
   }
 
   return {
@@ -919,4 +921,165 @@ export async function recordGhlCallLog(restaurant: Restaurant, rawBody: unknown)
     updated,
     has_recording: Boolean(parsed.recording_url),
   };
+}
+
+/**
+ * Pulls the latest Voice AI transcript + .wav recording OR Conversation AI chat thread
+ * directly from GoHighLevel's REST API using the restaurant's saved sub-account credentials.
+ */
+export async function syncCallFromGhlRest(
+  callId: string,
+  options?: { throwIfUnconfigured?: boolean },
+): Promise<{
+  synced: boolean;
+  reason?: string;
+  hasTranscript: boolean;
+  hasRecording: boolean;
+}> {
+  const { data: call, error: callErr } = await supabaseAdmin
+    .from("calls")
+    .select(
+      "id, restaurant_id, access_source, purpose, provider_call_id, customer_phone, started_at, transcript, summary, usage_seconds",
+    )
+    .eq("id", callId)
+    .maybeSingle();
+  if (callErr || !call) {
+    throw new Error("Call record not found.");
+  }
+
+  const { data: integration } = await supabaseAdmin
+    .from("restaurant_ghl_integrations")
+    .select("location_id, private_integration_token")
+    .eq("restaurant_id", call.restaurant_id)
+    .maybeSingle();
+
+  const locationId = integration?.location_id?.trim() ?? "";
+  const token = integration?.private_integration_token?.trim() ?? "";
+  if (!locationId || !token) {
+    if (options?.throwIfUnconfigured) {
+      throw new Error(
+        "GoHighLevel Location ID and Private Integration Token are not configured yet.",
+      );
+    }
+    return {
+      synced: false,
+      reason: "not_configured",
+      hasTranscript: Boolean(call.transcript),
+      hasRecording: false,
+    };
+  }
+
+  const { data: existingRecordings } = await supabaseAdmin
+    .from("call_recordings")
+    .select("id, status")
+    .eq("call_id", call.id);
+  const alreadyHasRecording = (existingRecordings ?? []).some((r) => r.status === "ready");
+
+  try {
+    if (call.purpose === "ghl_web_chat") {
+      const { fetchGhlChatThreadTranscript } = await import("@/lib/ghl-api.server");
+      const chat = await fetchGhlChatThreadTranscript({
+        locationId,
+        token,
+        contactId: call.provider_call_id,
+        customerPhone: call.customer_phone,
+        startedAt: call.started_at,
+      });
+
+      if (!chat) {
+        return {
+          synced: false,
+          reason: "no_chat_found",
+          hasTranscript: Boolean(call.transcript),
+          hasRecording: false,
+        };
+      }
+
+      await supabaseAdmin
+        .from("calls")
+        .update({
+          transcript: chat.transcript || call.transcript,
+          summary: chat.summary || call.summary,
+        })
+        .eq("id", call.id);
+
+      await supabaseAdmin
+        .from("restaurant_ghl_integrations")
+        .update({ last_sync_at: new Date().toISOString(), last_sync_error: null })
+        .eq("restaurant_id", call.restaurant_id);
+
+      return { synced: true, hasTranscript: Boolean(chat.transcript), hasRecording: false };
+    }
+
+    const { fetchGhlVoiceCallLog, fetchGhlRecordingAudio } = await import("@/lib/ghl-api.server");
+    const log = await fetchGhlVoiceCallLog({
+      locationId,
+      token,
+      callId: call.provider_call_id,
+      customerPhone: call.customer_phone,
+      startedAt: call.started_at,
+    });
+
+    if (!log) {
+      return {
+        synced: false,
+        reason: "no_voice_log_found",
+        hasTranscript: Boolean(call.transcript),
+        hasRecording: alreadyHasRecording,
+      };
+    }
+
+    const nextTranscript = log.transcript || call.transcript;
+    const nextSummary = log.summary || call.summary;
+    const nextDuration = log.durationSeconds ?? call.usage_seconds;
+
+    await supabaseAdmin
+      .from("calls")
+      .update({
+        provider_call_id: call.provider_call_id || log.id,
+        transcript: nextTranscript,
+        summary: nextSummary,
+        ...(nextDuration !== null && nextDuration !== undefined
+          ? { usage_seconds: nextDuration }
+          : {}),
+      })
+      .eq("id", call.id);
+
+    let hasRecording = alreadyHasRecording;
+    if (log.messageId && !alreadyHasRecording) {
+      const audio = await fetchGhlRecordingAudio({
+        locationId,
+        messageId: log.messageId,
+        token,
+      });
+      const { saveGhlAudioBufferRecording } = await import("@/lib/call-recordings.server");
+      await saveGhlAudioBufferRecording({
+        restaurantId: call.restaurant_id,
+        callId: call.id,
+        startedAt: call.started_at,
+        buffer: audio.buffer,
+        contentType: audio.contentType,
+        durationSeconds: nextDuration,
+      });
+      hasRecording = true;
+    }
+
+    await supabaseAdmin
+      .from("restaurant_ghl_integrations")
+      .update({ last_sync_at: new Date().toISOString(), last_sync_error: null })
+      .eq("restaurant_id", call.restaurant_id);
+
+    return {
+      synced: true,
+      hasTranscript: Boolean(nextTranscript),
+      hasRecording,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "GHL sync failed";
+    await supabaseAdmin
+      .from("restaurant_ghl_integrations")
+      .update({ last_sync_error: message.slice(0, 300) })
+      .eq("restaurant_id", call.restaurant_id);
+    throw error;
+  }
 }

@@ -1478,8 +1478,13 @@ export type Database = {
           last_inbound_at: string | null
           last_outbound_at: string | null
           last_outbound_error: string | null
+          last_sync_at: string | null
+          last_sync_error: string | null
+          location_id: string
           outbound_webhook_secret: string
           outbound_webhook_url: string
+          private_integration_token: string | null
+          private_token_prefix: string | null
           restaurant_id: string
           send_twilio_sms: boolean
           updated_at: string
@@ -1496,8 +1501,13 @@ export type Database = {
           last_inbound_at?: string | null
           last_outbound_at?: string | null
           last_outbound_error?: string | null
+          last_sync_at?: string | null
+          last_sync_error?: string | null
+          location_id?: string
           outbound_webhook_secret?: string
           outbound_webhook_url?: string
+          private_integration_token?: string | null
+          private_token_prefix?: string | null
           restaurant_id: string
           send_twilio_sms?: boolean
           updated_at?: string
@@ -1513,8 +1523,13 @@ export type Database = {
           last_inbound_at?: string | null
           last_outbound_at?: string | null
           last_outbound_error?: string | null
+          last_sync_at?: string | null
+          last_sync_error?: string | null
+          location_id?: string
           outbound_webhook_secret?: string
           outbound_webhook_url?: string
+          private_integration_token?: string | null
+          private_token_prefix?: string | null
           restaurant_id?: string
           send_twilio_sms?: boolean
           updated_at?: string

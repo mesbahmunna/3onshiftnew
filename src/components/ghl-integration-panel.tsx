@@ -33,6 +33,7 @@ import {
   saveGhlAgentPrompt,
   saveGhlIntegrationSettings,
   testGhlOutboundWebhook,
+  testGhlRestConnection,
 } from "@/lib/ghl.functions";
 import { DEFAULT_GHL_WIDGET_SCRIPT_URL, parseGhlWidgetInput } from "@/lib/ghl-widget";
 import { PHONE_PUBLIC_ORIGIN } from "@/lib/phone-rules";
@@ -209,6 +210,9 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const [draftEnabled, setDraftEnabled] = useState<boolean | null>(null);
   const [draftWebhookUrl, setDraftWebhookUrl] = useState<string | null>(null);
   const [draftWebWidgetInput, setDraftWebWidgetInput] = useState<string | null>(null);
+  const [draftLocationId, setDraftLocationId] = useState<string | null>(null);
+  const [privateTokenInput, setPrivateTokenInput] = useState("");
+  const [clearPrivateToken, setClearPrivateToken] = useState(false);
   const [draftAgentPrompt, setDraftAgentPrompt] = useState<string | null>(null);
   const [copiedChecklist, setCopiedChecklist] = useState(false);
 
@@ -221,6 +225,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   const enabled = draftEnabled ?? data?.enabled ?? false;
   const outboundWebhookUrl = draftWebhookUrl ?? data?.outboundWebhookUrl ?? "";
   const webWidgetInput = draftWebWidgetInput ?? data?.webWidgetId ?? "";
+  const locationId = draftLocationId ?? data?.locationId ?? "";
   const agentPrompt = draftAgentPrompt ?? data?.agentPrompt ?? "";
   const agentPromptDirty = agentPrompt.trim() !== (data?.agentPrompt ?? "").trim();
   const baseWidgetScriptUrl = data?.webWidgetScriptUrl || DEFAULT_GHL_WIDGET_SCRIPT_URL;
@@ -255,12 +260,17 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
           webWidgetInput,
           webWidgetScriptUrl: baseWidgetScriptUrl,
           webChannelMode: "ghl",
+          locationId,
+          privateIntegrationToken: privateTokenInput.trim() || undefined,
+          clearPrivateToken,
         },
       }),
     onSuccess: async (res) => {
       if (res.webWidgetId !== undefined) {
         setDraftWebWidgetInput(res.webWidgetId);
       }
+      setPrivateTokenInput("");
+      setClearPrivateToken(false);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] }),
         queryClient.invalidateQueries({ queryKey: ["website-ghl-widget", restaurantId] }),
@@ -291,6 +301,24 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
       toast.success("Test event delivered to GHL webhook");
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Webhook test failed"),
+  });
+
+  const testRestMutation = useMutation({
+    mutationFn: () =>
+      testGhlRestConnection({
+        data: {
+          restaurantId,
+          locationId: locationId.trim() || undefined,
+          privateIntegrationToken: privateTokenInput.trim() || undefined,
+        },
+      }),
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] });
+      toast.success(
+        `GHL REST API connected (${res.recentLogCount} recent Voice AI log${res.recentLogCount === 1 ? "" : "s"} found)`,
+      );
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "GHL REST API test failed"),
   });
 
   const generatePromptMutation = useMutation({
@@ -542,6 +570,101 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
           )}
         </div>
 
+        <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="flex items-center gap-2 text-sm font-semibold">
+                <KeyRound className="size-4 text-primary" />
+                GHL REST API Sync (Call Recordings &amp; Chat Transcripts)
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Admin-only sub-account credentials used to fetch Voice AI logs, download{" "}
+                <code className="rounded bg-muted px-1">.wav</code> call recordings into private
+                3onShift storage, and pull Conversation AI chat transcripts. Never shown to
+                restaurant staff.
+              </p>
+            </div>
+            {data.hasPrivateToken && !clearPrivateToken && (
+              <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                Token saved ({data.privateTokenPrefix})
+              </span>
+            )}
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor={`ghl-location-${restaurantId}`}>GHL Sub-Account Location ID</Label>
+              <Input
+                id={`ghl-location-${restaurantId}`}
+                placeholder="e.g. ve9EPM428h8vShlRW1KT"
+                value={locationId}
+                onChange={(e) => setDraftLocationId(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`ghl-pit-${restaurantId}`}>GHL Private Integration Token</Label>
+              <Input
+                id={`ghl-pit-${restaurantId}`}
+                type="password"
+                autoComplete="new-password"
+                placeholder={
+                  data.hasPrivateToken && !clearPrivateToken
+                    ? `Saved (${data.privateTokenPrefix}) — leave blank to keep`
+                    : "pit-..."
+                }
+                value={privateTokenInput}
+                onChange={(e) => {
+                  setPrivateTokenInput(e.target.value);
+                  if (e.target.value) setClearPrivateToken(false);
+                }}
+              />
+            </div>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            In GHL Sub-Account → <strong>Settings → Private Integrations</strong>, create a token
+            with scopes:{" "}
+            <code className="rounded bg-muted px-1">voice-ai-agent-goals.readonly</code>,{" "}
+            <code className="rounded bg-muted px-1">voice-ai-agents.readonly</code>,{" "}
+            <code className="rounded bg-muted px-1">conversations.readonly</code>, and{" "}
+            <code className="rounded bg-muted px-1">conversations/message.readonly</code>.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={
+                testRestMutation.isPending ||
+                !locationId.trim() ||
+                (!privateTokenInput.trim() && (!data.hasPrivateToken || clearPrivateToken))
+              }
+              onClick={() => testRestMutation.mutate()}
+            >
+              {testRestMutation.isPending ? (
+                <LoaderCircle className="size-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="size-3.5" />
+              )}
+              Test GHL REST API
+            </Button>
+            {data.hasPrivateToken && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setClearPrivateToken((prev) => !prev);
+                  if (!clearPrivateToken) setPrivateTokenInput("");
+                }}
+              >
+                {clearPrivateToken ? "Undo remove saved token" : "Remove saved token"}
+              </Button>
+            )}
+          </div>
+        </div>
+
         <div className="space-y-1.5">
           <Label htmlFor={`ghl-webhook-${restaurantId}`}>
             GHL Sub-Account Inbound Webhook URL (3onShift → GHL)
@@ -575,10 +698,20 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
           </p>
         </div>
 
-        {(data.lastInboundAt || data.lastOutboundAt || data.lastOutboundError) && (
+        {(data.lastInboundAt ||
+          data.lastOutboundAt ||
+          data.lastOutboundError ||
+          data.lastSyncAt ||
+          data.lastSyncError) && (
           <div className="rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground space-y-1">
             {data.lastInboundAt && (
               <p>Last GHL inbound call/action: {new Date(data.lastInboundAt).toLocaleString()}</p>
+            )}
+            {data.lastSyncAt && (
+              <p>Last GHL REST recording/chat sync: {new Date(data.lastSyncAt).toLocaleString()}</p>
+            )}
+            {data.lastSyncError && (
+              <p className="text-destructive">Last REST sync error: {data.lastSyncError}</p>
             )}
             {data.lastOutboundAt && (
               <p>Last outbound webhook: {new Date(data.lastOutboundAt).toLocaleString()}</p>

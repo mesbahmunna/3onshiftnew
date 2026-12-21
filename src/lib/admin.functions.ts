@@ -375,7 +375,7 @@ export const getAdminRestaurantDetail = createServerFn({ method: "GET" })
         .limit(25),
       db
         .from("restaurant_ghl_integrations")
-        .select("enabled, api_key_prefix")
+        .select("enabled, api_key_prefix, location_id, private_token_prefix")
         .eq("restaurant_id", id)
         .maybeSingle(),
       db.auth.admin.listUsers({ page: 1, perPage: 500 }),
@@ -418,6 +418,7 @@ export const getAdminRestaurantDetail = createServerFn({ method: "GET" })
       phoneSetup,
       providerRecord,
       ghlConnected: Boolean(ghlRow?.enabled && ghlRow?.api_key_prefix),
+      ghlRestSyncConfigured: Boolean(ghlRow?.location_id?.trim() && ghlRow?.private_token_prefix),
       calls: calls ?? [],
       orders: orders ?? [],
       reservations: reservations ?? [],
@@ -1356,13 +1357,17 @@ export const listAdminActivity = createServerFn({ method: "GET" })
       cbQ = cbQ.or(`customer_name.ilike.${like},customer_phone.ilike.${like}`);
     }
 
-    const [restaurantsRes, callsRes, ordersRes, resRes, cbRes] = await Promise.all([
-      db.from("restaurants").select("id, name, timezone").order("name"),
-      callsQ,
-      ordersQ,
-      resQ,
-      cbQ,
-    ]);
+    const [restaurantsRes, ghlIntegrationsRes, callsRes, ordersRes, resRes, cbRes] =
+      await Promise.all([
+        db.from("restaurants").select("id, name, timezone").order("name"),
+        db
+          .from("restaurant_ghl_integrations")
+          .select("restaurant_id, location_id, private_token_prefix"),
+        callsQ,
+        ordersQ,
+        resQ,
+        cbQ,
+      ]);
     if (callsRes.error || ordersRes.error || resRes.error || cbRes.error) {
       console.error(
         "Admin activity read failed:",
@@ -1394,6 +1399,11 @@ export const listAdminActivity = createServerFn({ method: "GET" })
     ]);
 
     const restMap = new Map(restaurants.map((r) => [r.id, r]));
+    const syncableRestIds = new Set(
+      (ghlIntegrationsRes.data ?? [])
+        .filter((row) => Boolean(row.location_id?.trim() && row.private_token_prefix))
+        .map((row) => row.restaurant_id),
+    );
     const produced = (callId: string) => [
       ...(madeOrders.data ?? [])
         .filter((row) => row.call_id === callId)
@@ -1425,11 +1435,13 @@ export const listAdminActivity = createServerFn({ method: "GET" })
             )
           : null,
         produced: produced(c.id),
+        canSyncCall: syncableRestIds.has(c.restaurant_id),
       })),
       orders: orders.map((o) => ({
         ...o,
         restaurantName: restMap.get(o.restaurant_id)?.name ?? "Restaurant",
         timezone: restMap.get(o.restaurant_id)?.timezone ?? "Australia/Sydney",
+        canSyncCall: syncableRestIds.has(o.restaurant_id),
         items: (orderItems ?? []).filter((item) => item.order_id === o.id),
       })),
       reservations: reservations.map((r) => ({

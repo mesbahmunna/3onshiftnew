@@ -4,6 +4,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { recordingIsExpired } from "./call-recording-rules";
 
 const recordingInput = z.object({ recordingId: z.string().uuid() });
+const callSyncInput = z.object({ callId: z.string().uuid() });
+const restaurantSyncInput = z.object({ restaurantId: z.string().uuid() });
 const GONE = "This recording is no longer available.";
 
 /** A short-lived private link to one recording, for restaurant members or platform admins. */
@@ -55,4 +57,65 @@ export const deleteCallRecording = createServerFn({ method: "POST" })
     const { removeRecording } = await import("./call-recordings.server");
     await removeRecording(data.recordingId);
     return { deleted: true };
+  });
+
+/** Checks whether on-demand recording & transcript sync is configured for a restaurant (whitelabeled). */
+export const getCallLogSyncStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(restaurantSyncInput)
+  .handler(async ({ data, context }) => {
+    const { readAdminLevel } = await import("./admin-audit.server");
+    const isAdmin = Boolean(await readAdminLevel(context.userId));
+    if (!isAdmin) {
+      const { data: isMember } = await context.supabase.rpc("has_restaurant_role", {
+        _restaurant_id: data.restaurantId,
+        _roles: ["owner", "staff"],
+      });
+      if (isMember !== true) {
+        return { enabled: false };
+      }
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row } = await supabaseAdmin
+      .from("restaurant_ghl_integrations")
+      .select("location_id, private_token_prefix")
+      .eq("restaurant_id", data.restaurantId)
+      .maybeSingle();
+
+    return {
+      enabled: Boolean(row?.location_id?.trim() && row?.private_token_prefix),
+    };
+  });
+
+/** Fetches recording audio and chat/voice transcript for a call on demand. */
+export const syncCallFromGhl = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(callSyncInput)
+  .handler(async ({ data, context }) => {
+    const { readAdminLevel } = await import("./admin-audit.server");
+    const isAdmin = Boolean(await readAdminLevel(context.userId));
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: call } = await supabaseAdmin
+      .from("calls")
+      .select("id, restaurant_id")
+      .eq("id", data.callId)
+      .maybeSingle();
+    if (!call) {
+      throw new Error("Interaction log not found.");
+    }
+
+    if (!isAdmin) {
+      const { data: isMember } = await context.supabase.rpc("has_restaurant_role", {
+        _restaurant_id: call.restaurant_id,
+        _roles: ["owner", "staff"],
+      });
+      if (isMember !== true) {
+        throw new Error("You do not have access to this restaurant.");
+      }
+    }
+
+    const { syncCallFromGhlRest } = await import("./ghl.server");
+    return syncCallFromGhlRest(data.callId, { throwIfUnconfigured: true });
   });

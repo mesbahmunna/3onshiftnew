@@ -3,9 +3,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle, MessageSquareText, PhoneCall } from "lucide-react";
 import { PageHeading } from "@/components/app-shell";
-import { CallRecordingPlayer } from "@/components/call-recording-player";
+import { CallRecordingPlayer, SyncCallLogsButton } from "@/components/call-recording-player";
 import { useRestaurant } from "@/components/restaurant-provider";
 import { Button } from "@/components/ui/button";
+import { needsCallLogSync } from "@/lib/call-recording-rules";
+import { getCallLogSyncStatus } from "@/lib/call-recordings.functions";
 import { orderSourceLabel } from "@/lib/order-source";
 import { getCalls } from "@/lib/service.functions";
 import { formatDateTime } from "@/lib/format";
@@ -34,6 +36,11 @@ function CallsPage() {
     queryKey: ["calls", restaurant!.id],
     queryFn: () => getCalls({ data: { restaurantId: restaurant!.id } }),
   });
+  const syncStatus = useQuery({
+    queryKey: ["call-sync-status", restaurant!.id],
+    queryFn: () => getCallLogSyncStatus({ data: { restaurantId: restaurant!.id } }),
+  });
+  const canSyncLogs = syncStatus.data?.enabled ?? false;
 
   return (
     <>
@@ -74,6 +81,13 @@ function CallsPage() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {canSyncLogs && needsCallLogSync(call) && (
+                      <SyncCallLogsButton
+                        callId={call.id}
+                        restaurantId={restaurant!.id}
+                        purpose={call.purpose}
+                      />
+                    )}
                     {call.transcript && (
                       <Button
                         type="button"

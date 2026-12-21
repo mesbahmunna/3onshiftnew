@@ -3,7 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, LoaderCircle, Search } from "lucide-react";
 import { toast } from "sonner";
-import { CallRecordingPlayer } from "@/components/call-recording-player";
+import { CallRecordingPlayer, SyncCallLogsButton } from "@/components/call-recording-player";
+import { needsCallLogSync } from "@/lib/call-recording-rules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -111,8 +112,8 @@ function AdminActivityPage() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
-  const [selectedCall, setSelectedCall] = useState<ActivityData["calls"][number] | null>(null);
-  const [selectedOrder, setSelectedOrder] = useState<ActivityData["orders"][number] | null>(null);
+  const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: ["admin-activity", search, limit],
@@ -131,6 +132,9 @@ function AdminActivityPage() {
     refetchInterval: 15_000,
     placeholderData: (previous) => previous,
   });
+
+  const selectedCall = query.data?.calls.find((c) => c.id === selectedCallId) ?? null;
+  const selectedOrder = query.data?.orders.find((o) => o.id === selectedOrderId) ?? null;
 
   const reload = () => queryClient.invalidateQueries({ queryKey: ["admin-activity"] });
 
@@ -312,7 +316,7 @@ function AdminActivityPage() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => setSelectedCall(c)}
+                          onClick={() => setSelectedCallId(c.id)}
                         >
                           Inspect
                         </Button>
@@ -386,12 +390,13 @@ function AdminActivityPage() {
                         {o.call &&
                         (o.call.call_recordings.length > 0 ||
                           o.call.summary ||
-                          o.call.transcript) ? (
+                          o.call.transcript ||
+                          (o.canSyncCall && needsCallLogSync(o.call))) ? (
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => setSelectedOrder(o)}
+                            onClick={() => setSelectedOrderId(o.id)}
                           >
                             Inspect
                           </Button>
@@ -537,7 +542,7 @@ function AdminActivityPage() {
       <Dialog
         open={Boolean(selectedCall)}
         onOpenChange={(open) => {
-          if (!open) setSelectedCall(null);
+          if (!open) setSelectedCallId(null);
         }}
       >
         <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
@@ -558,6 +563,15 @@ function AdminActivityPage() {
                   ? selectedCall.produced.join(", ")
                   : "No order, booking or callback came from this call."}
               </p>
+              {selectedCall.canSyncCall && needsCallLogSync(selectedCall) && (
+                <div>
+                  <SyncCallLogsButton
+                    callId={selectedCall.id}
+                    restaurantId={selectedCall.restaurant_id}
+                    purpose={selectedCall.purpose}
+                  />
+                </div>
+              )}
               {selectedCall.error_message && (
                 <p className="rounded-xl bg-destructive/10 p-3 text-xs text-destructive">
                   Error: {selectedCall.error_message}
@@ -586,7 +600,7 @@ function AdminActivityPage() {
       <Dialog
         open={Boolean(selectedOrder)}
         onOpenChange={(open) => {
-          if (!open) setSelectedOrder(null);
+          if (!open) setSelectedOrderId(null);
         }}
       >
         <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
@@ -601,6 +615,17 @@ function AdminActivityPage() {
                 {selectedOrder.customer_name} · {selectedOrder.customer_phone} ·{" "}
                 {selectedOrder.order_type} · {formatAud(selectedOrder.total_cents)}
               </p>
+              {selectedOrder.canSyncCall &&
+                selectedOrder.call &&
+                needsCallLogSync(selectedOrder.call) && (
+                  <div>
+                    <SyncCallLogsButton
+                      callId={selectedOrder.call.id}
+                      restaurantId={selectedOrder.restaurant_id}
+                      purpose={selectedOrder.call.purpose}
+                    />
+                  </div>
+                )}
               {selectedOrder.call?.call_recordings.map((recording) => (
                 <CallRecordingPlayer
                   key={recording.id}

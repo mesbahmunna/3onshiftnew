@@ -13,7 +13,9 @@ export const RECORDING_MAX_BYTES = 50 * 1024 * 1024;
 export const RECORDING_MAX_ATTEMPTS = 5;
 
 /** Recording happens only when the restaurant's switch is on. */
-export function shouldRecordCall(restaurant: { call_recording_enabled?: boolean | null | undefined } | null | undefined): boolean {
+export function shouldRecordCall(
+  restaurant: { call_recording_enabled?: boolean | null | undefined } | null | undefined,
+): boolean {
   return restaurant?.call_recording_enabled === true;
 }
 
@@ -44,6 +46,28 @@ export function startRecordingTwiml(host: string): string {
   return `<Start><Recording channels="dual" trim="do-not-trim" recordingStatusCallback="${xmlEscape(recordingCallbackUrl(host))}" recordingStatusCallbackEvent="completed absent" /></Start>`;
 }
 
+/** True when a voice call is missing recording or transcript, or a web chat is missing transcript. */
+export function needsCallLogSync(
+  call:
+    | {
+        purpose?: string | null;
+        transcript?: string | null;
+        recordings?: { status: string }[] | null;
+        call_recordings?: { status: string }[] | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!call) return false;
+  const hasTranscript = Boolean(call.transcript?.trim());
+  if (call.purpose === "ghl_web_chat") {
+    return !hasTranscript;
+  }
+  const recs = call.recordings ?? call.call_recordings ?? [];
+  const hasReadyRecording = recs.some((r) => r.status === "ready");
+  return !hasTranscript || !hasReadyRecording;
+}
+
 /** Attributes that record one dialled leg only (the direct AI connection), so a later staff handover is not recorded. */
 export function dialRecordingAttributes(host: string): string {
   return ` record="record-from-answer-dual" recordingStatusCallback="${xmlEscape(recordingCallbackUrl(host))}" recordingStatusCallbackEvent="completed absent"`;
@@ -53,7 +77,11 @@ export function isRecordingSid(value: unknown): value is string {
   return typeof value === "string" && /^RE[0-9a-f]{32}$/i.test(value);
 }
 
-export function recordingStoragePath(restaurantId: string, callId: string, recordingSid: string): string {
+export function recordingStoragePath(
+  restaurantId: string,
+  callId: string,
+  recordingSid: string,
+): string {
   return `${restaurantId}/${callId}/${recordingSid}.mp3`;
 }
 

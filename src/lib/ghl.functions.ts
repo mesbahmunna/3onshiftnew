@@ -44,7 +44,7 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
         supabaseAdmin
           .from("restaurant_ghl_integrations")
           .select(
-            "restaurant_id, enabled, api_key_prefix, outbound_webhook_url, outbound_webhook_secret, send_twilio_sms, web_widget_id, web_widget_script_url, web_channel_mode, last_inbound_at, last_outbound_at, last_outbound_error, updated_at",
+            "restaurant_id, enabled, api_key_prefix, outbound_webhook_url, outbound_webhook_secret, send_twilio_sms, web_widget_id, web_widget_script_url, web_channel_mode, location_id, private_token_prefix, last_sync_at, last_sync_error, last_inbound_at, last_outbound_at, last_outbound_error, updated_at",
           )
           .eq("restaurant_id", data.restaurantId)
           .maybeSingle(),
@@ -106,6 +106,11 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
       webWidgetId: row?.web_widget_id ?? "",
       webWidgetScriptUrl: row?.web_widget_script_url ?? DEFAULT_GHL_WIDGET_SCRIPT_URL,
       webChannelMode: normaliseGhlWebChannelMode(row?.web_channel_mode),
+      locationId: row?.location_id ?? "",
+      hasPrivateToken: Boolean(row?.private_token_prefix),
+      privateTokenPrefix: row?.private_token_prefix ?? "",
+      lastSyncAt: row?.last_sync_at ?? null,
+      lastSyncError: row?.last_sync_error ?? null,
       lastInboundAt: row?.last_inbound_at ?? null,
       lastOutboundAt: row?.last_outbound_at ?? null,
       lastOutboundError: row?.last_outbound_error ?? null,
@@ -132,6 +137,9 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
       webWidgetInput: z.string().trim().max(2000).default(""),
       webWidgetScriptUrl: z.string().trim().max(500).optional(),
       webChannelMode: z.enum(["ghl"]).default("ghl"),
+      locationId: z.string().trim().max(120).optional(),
+      privateIntegrationToken: z.string().trim().max(500).optional(),
+      clearPrivateToken: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -154,19 +162,38 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
     const { generateGhlWebhookSecret } = await import("@/lib/ghl-auth.server");
     const secret = existing?.outbound_webhook_secret || generateGhlWebhookSecret();
 
-    const { error } = await supabaseAdmin.from("restaurant_ghl_integrations").upsert(
-      {
-        restaurant_id: data.restaurantId,
-        enabled: data.enabled,
-        outbound_webhook_url: data.outboundWebhookUrl,
-        outbound_webhook_secret: secret,
-        send_twilio_sms: data.sendTwilioSms,
-        web_widget_id: parsedWidget.widgetId,
-        web_widget_script_url: parsedWidget.scriptUrl,
-        web_channel_mode: data.webChannelMode,
-      },
-      { onConflict: "restaurant_id" },
-    );
+    const nextToken = data.privateIntegrationToken?.trim() ?? "";
+    const upsertRow: Database["public"]["Tables"]["restaurant_ghl_integrations"]["Insert"] = {
+      restaurant_id: data.restaurantId,
+      enabled: data.enabled,
+      outbound_webhook_url: data.outboundWebhookUrl,
+      outbound_webhook_secret: secret,
+      send_twilio_sms: data.sendTwilioSms,
+      web_widget_id: parsedWidget.widgetId,
+      web_widget_script_url: parsedWidget.scriptUrl,
+      web_channel_mode: data.webChannelMode,
+    };
+
+    if (data.locationId !== undefined) {
+      upsertRow.location_id = data.locationId.trim();
+    }
+
+    if (data.clearPrivateToken) {
+      upsertRow.private_integration_token = null;
+      upsertRow.private_token_prefix = null;
+      upsertRow.last_sync_error = null;
+    } else if (nextToken.length > 0) {
+      upsertRow.private_integration_token = nextToken;
+      upsertRow.private_token_prefix =
+        nextToken.length > 8
+          ? `${nextToken.slice(0, 6)}...${nextToken.slice(-4)}`
+          : `${nextToken.slice(0, 4)}...`;
+      upsertRow.last_sync_error = null;
+    }
+
+    const { error } = await supabaseAdmin
+      .from("restaurant_ghl_integrations")
+      .upsert(upsertRow, { onConflict: "restaurant_id" });
     if (error) throw new Error(error.message);
 
     const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
@@ -181,6 +208,9 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
         sendTwilioSms: data.sendTwilioSms,
         webChannelMode: data.webChannelMode,
         hasWebWidget: Boolean(parsedWidget.widgetId),
+        hasLocationId: Boolean(data.locationId?.trim()),
+        updatedPrivateToken: nextToken.length > 0,
+        clearedPrivateToken: Boolean(data.clearPrivateToken),
       },
     });
     return {
@@ -278,6 +308,47 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
       throw new Error(result.error || "Webhook test failed.");
     }
     return { delivered: true };
+  });
+
+export const testGhlRestConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      restaurantId: z.string().uuid(),
+      locationId: z.string().trim().max(120).optional(),
+      privateIntegrationToken: z.string().trim().max(500).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    await requireAdmin(context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: existing } = await supabaseAdmin
+      .from("restaurant_ghl_integrations")
+      .select("location_id, private_integration_token")
+      .eq("restaurant_id", data.restaurantId)
+      .maybeSingle();
+
+    const locationId = (data.locationId?.trim() || existing?.location_id || "").trim();
+    const token = (
+      data.privateIntegrationToken?.trim() ||
+      existing?.private_integration_token ||
+      ""
+    ).trim();
+
+    if (!locationId) {
+      throw new Error("Enter a GoHighLevel Sub-Account Location ID first.");
+    }
+    if (!token) {
+      throw new Error("Enter or save a GoHighLevel Private Integration Token first.");
+    }
+
+    const { testGhlPrivateIntegration } = await import("@/lib/ghl-api.server");
+    const result = await testGhlPrivateIntegration({ locationId, token });
+    await supabaseAdmin
+      .from("restaurant_ghl_integrations")
+      .update({ last_sync_error: null })
+      .eq("restaurant_id", data.restaurantId);
+    return result;
   });
 
 async function persistRestaurantAgentPrompt(options: {
