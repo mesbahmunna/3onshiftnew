@@ -118,4 +118,34 @@ describe("GHL Custom Action Zod schemas", () => {
       channel: "phone",
     });
   });
+
+  it("accepts ASAP strings and JSON-stringified items/comma-separated options from GHL cURL fields", () => {
+    const order = ghlOrderSchema.parse({
+      order_type: "pickup",
+      customer_name: "Sam",
+      customer_phone: "0412345678",
+      requested_at: "ASAP",
+      channel: "phone",
+      items: JSON.stringify([
+        {
+          item_name: "Margherita Pizza",
+          quantity: 2,
+          option_names: "Large, Extra Cheese",
+          notes: "null",
+        },
+      ]),
+    });
+
+    expect(order.requested_at).toBeNull();
+    expect(order.items).toEqual([
+      {
+        menu_item_id: undefined,
+        item_name: "Margherita Pizza",
+        quantity: 2,
+        option_ids: undefined,
+        option_names: ["Large", "Extra Cheese"],
+        notes: undefined,
+      },
+    ]);
+  });
 });

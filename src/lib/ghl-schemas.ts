@@ -39,10 +39,15 @@ const ghlChannelSchema = z.preprocess(
   z.enum(["phone", "web_call", "web_chat"]),
 );
 
+function isNullLikeString(value: string): boolean {
+  const lower = value.trim().toLowerCase();
+  return lower === "" || lower === "null" || lower === "undefined";
+}
+
 function blankToUndefined<T extends z.ZodTypeAny>(schema: T) {
   return z.preprocess((value) => {
     if (value === null || value === undefined) return undefined;
-    if (typeof value === "string" && value.trim() === "") return undefined;
+    if (typeof value === "string" && isNullLikeString(value)) return undefined;
     return value;
   }, schema.optional());
 }
@@ -50,29 +55,78 @@ function blankToUndefined<T extends z.ZodTypeAny>(schema: T) {
 function blankToNull<T extends z.ZodTypeAny>(schema: T) {
   return z.preprocess((value) => {
     if (value === null || value === undefined) return null;
-    if (typeof value === "string" && value.trim() === "") return null;
+    if (typeof value === "string" && isNullLikeString(value)) return null;
     return value;
   }, schema.nullable().optional());
 }
 
-function cleanStringArray(itemSchema: z.ZodString) {
+function asapOrTimestamp() {
   return z.preprocess((value) => {
-    if (value === null || value === undefined || value === "") return undefined;
-    if (Array.isArray(value)) {
-      const cleaned = value
+    if (value === null || value === undefined) return null;
+    if (typeof value === "string") {
+      const lower = value.trim().toLowerCase();
+      if (
+        !lower ||
+        lower === "null" ||
+        lower === "undefined" ||
+        lower === "asap" ||
+        lower === "now" ||
+        lower === "none"
+      ) {
+        return null;
+      }
+    }
+    return value;
+  }, orderTimestampSchema.nullable().optional());
+}
+
+function cleanStringArray(itemSchema: z.ZodString, splitCommas = false) {
+  return z.preprocess((value) => {
+    if (value === null || value === undefined) return undefined;
+    let list: unknown = value;
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (isNullLikeString(trimmed) || trimmed === "none") return undefined;
+      if (trimmed.startsWith("[")) {
+        try {
+          list = JSON.parse(trimmed);
+        } catch {
+          list = splitCommas ? trimmed.split(",") : [trimmed];
+        }
+      } else {
+        list = splitCommas ? trimmed.split(",") : [trimmed];
+      }
+    }
+    if (Array.isArray(list)) {
+      const cleaned = list
         .map((v) => (typeof v === "string" ? v.trim() : v))
-        .filter((v) => v !== "" && v !== null && v !== undefined);
+        .filter(
+          (v) =>
+            v !== "" &&
+            v !== null &&
+            v !== undefined &&
+            !(typeof v === "string" && isNullLikeString(v)),
+        );
       return cleaned.length > 0 ? cleaned : undefined;
     }
     return value;
   }, z.array(itemSchema).optional());
 }
 
+const ghlOrderItemSchema = z.object({
+  menu_item_id: blankToUndefined(z.string().uuid()),
+  item_name: blankToUndefined(z.string().trim().min(1).max(200)),
+  quantity: blankToUndefined(z.coerce.number().int().min(1).max(50)).transform((v) => v ?? 1),
+  option_ids: cleanStringArray(z.string().uuid()),
+  option_names: cleanStringArray(z.string().trim().min(1).max(200), true),
+  notes: blankToUndefined(z.string().trim().max(500)),
+});
+
 export const ghlAvailabilitySchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("order"),
     order_type: z.enum(["pickup", "delivery"]),
-    requested_at: blankToNull(orderTimestampSchema).transform((v) => v ?? null),
+    requested_at: asapOrTimestamp().transform((v) => v ?? null),
   }),
   z.object({
     mode: z.literal("reservation"),
@@ -86,7 +140,7 @@ export const ghlOrderSchema = z.object({
   order_type: z.enum(["pickup", "delivery"]),
   customer_name: z.string().trim().min(1).max(120),
   customer_phone: z.string().trim().min(6).max(30),
-  requested_at: blankToNull(orderTimestampSchema),
+  requested_at: asapOrTimestamp(),
   delivery_address: blankToUndefined(z.string().trim().max(300)),
   delivery_suburb: blankToUndefined(z.string().trim().max(120)),
   delivery_postcode: blankToUndefined(z.string().trim().max(10)),
@@ -94,19 +148,20 @@ export const ghlOrderSchema = z.object({
   call_id: blankToUndefined(z.string().trim().max(120)),
   caller_phone: blankToUndefined(z.string().trim().max(30)),
   channel: ghlChannelSchema,
-  items: z
-    .array(
-      z.object({
-        menu_item_id: blankToUndefined(z.string().uuid()),
-        item_name: blankToUndefined(z.string().trim().min(1).max(200)),
-        quantity: blankToUndefined(z.coerce.number().int().min(1).max(50)).transform((v) => v ?? 1),
-        option_ids: cleanStringArray(z.string().uuid()),
-        option_names: cleanStringArray(z.string().trim().min(1).max(200)),
-        notes: blankToUndefined(z.string().trim().max(500)),
-      }),
-    )
-    .min(1)
-    .max(50),
+  items: z.preprocess((value) => {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(trimmed) as unknown;
+          return Array.isArray(parsed) ? parsed : [parsed];
+        } catch {
+          return value;
+        }
+      }
+    }
+    return value;
+  }, z.array(ghlOrderItemSchema).min(1).max(50)),
 });
 
 export const ghlReservationSchema = z.object({
