@@ -6,29 +6,33 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const restaurantInput = z.object({ restaurantId: z.string().uuid() });
 
-async function requireOwnerOrAdmin(
+async function requireAdmin(userId: string): Promise<void> {
+  const { requireAdminAccess } = await import("@/lib/admin-audit.server");
+  await requireAdminAccess(userId, "support");
+}
+
+async function requireMemberOrAdmin(
   context: { supabase: SupabaseClient<Database>; userId: string },
   restaurantId: string,
-): Promise<{ isAdmin: boolean }> {
+): Promise<void> {
   const { readAdminLevel } = await import("@/lib/admin-audit.server");
   const adminLevel = await readAdminLevel(context.userId);
-  if (adminLevel) return { isAdmin: true };
+  if (adminLevel) return;
 
   const { data, error } = await context.supabase.rpc("has_restaurant_role", {
     _restaurant_id: restaurantId,
-    _roles: ["owner"],
+    _roles: ["owner", "staff"],
   });
   if (error || !data) {
-    throw new Error("Only the restaurant owner or a platform admin can manage GHL integration.");
+    throw new Error("You do not have access to this restaurant.");
   }
-  return { isAdmin: false };
 }
 
 export const getGhlIntegration = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(restaurantInput)
   .handler(async ({ data, context }) => {
-    await requireOwnerOrAdmin(context, data.restaurantId);
+    await requireAdmin(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [{ data: restaurant }, { data: row }, { data: menuItems }, { data: openHourRow }] =
       await Promise.all([
@@ -111,9 +115,10 @@ export const getGhlIntegration = createServerFn({ method: "GET" })
 export const getWebsiteGhlWidget = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(restaurantInput)
-  .handler(async ({ data }) => {
-    const { getPublicGhlWebWidgetByRestaurantId } = await import("@/lib/ghl.server");
-    return getPublicGhlWebWidgetByRestaurantId(data.restaurantId);
+  .handler(async ({ data, context }) => {
+    await requireMemberOrAdmin(context, data.restaurantId);
+    const { getWebsiteWidgetStatusByRestaurantId } = await import("@/lib/ghl.server");
+    return getWebsiteWidgetStatusByRestaurantId(data.restaurantId);
   });
 
 export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
@@ -130,7 +135,7 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const { isAdmin } = await requireOwnerOrAdmin(context, data.restaurantId);
+    await requireAdmin(context.userId);
     const { isValidGhlWebhookUrl } = await import("@/lib/ghl-outbound.server");
     if (data.outboundWebhookUrl && !isValidGhlWebhookUrl(data.outboundWebhookUrl)) {
       throw new Error("Outbound webhook URL must start with https://");
@@ -164,22 +169,20 @@ export const saveGhlIntegrationSettings = createServerFn({ method: "POST" })
     );
     if (error) throw new Error(error.message);
 
-    if (isAdmin) {
-      const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
-      await recordAdminAction(supabaseAdmin, context.userId, {
-        action: "restaurant.ghl_updated",
-        targetType: "restaurant",
-        targetId: data.restaurantId,
-        restaurantId: data.restaurantId,
-        label: await restaurantName(supabaseAdmin, data.restaurantId),
-        details: {
-          enabled: data.enabled,
-          sendTwilioSms: data.sendTwilioSms,
-          webChannelMode: data.webChannelMode,
-          hasWebWidget: Boolean(parsedWidget.widgetId),
-        },
-      });
-    }
+    const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
+    await recordAdminAction(supabaseAdmin, context.userId, {
+      action: "restaurant.ghl_updated",
+      targetType: "restaurant",
+      targetId: data.restaurantId,
+      restaurantId: data.restaurantId,
+      label: await restaurantName(supabaseAdmin, data.restaurantId),
+      details: {
+        enabled: data.enabled,
+        sendTwilioSms: data.sendTwilioSms,
+        webChannelMode: data.webChannelMode,
+        hasWebWidget: Boolean(parsedWidget.widgetId),
+      },
+    });
     return {
       saved: true,
       webWidgetId: parsedWidget.widgetId,
@@ -191,7 +194,7 @@ export const rotateGhlApiKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(restaurantInput)
   .handler(async ({ data, context }) => {
-    const { isAdmin } = await requireOwnerOrAdmin(context, data.restaurantId);
+    await requireAdmin(context.userId);
     const { generateGhlApiKey, generateGhlWebhookSecret, hashGhlToken } =
       await import("@/lib/ghl-auth.server");
     const { rawKey, prefix } = generateGhlApiKey();
@@ -216,17 +219,15 @@ export const rotateGhlApiKey = createServerFn({ method: "POST" })
     );
     if (error) throw new Error(error.message);
 
-    if (isAdmin) {
-      const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
-      await recordAdminAction(supabaseAdmin, context.userId, {
-        action: "restaurant.ghl_key_rotated",
-        targetType: "restaurant",
-        targetId: data.restaurantId,
-        restaurantId: data.restaurantId,
-        label: await restaurantName(supabaseAdmin, data.restaurantId),
-        details: { prefix },
-      });
-    }
+    const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
+    await recordAdminAction(supabaseAdmin, context.userId, {
+      action: "restaurant.ghl_key_rotated",
+      targetType: "restaurant",
+      targetId: data.restaurantId,
+      restaurantId: data.restaurantId,
+      label: await restaurantName(supabaseAdmin, data.restaurantId),
+      details: { prefix },
+    });
 
     return { apiKey: rawKey, prefix };
   });
@@ -235,7 +236,7 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(restaurantInput)
   .handler(async ({ data, context }) => {
-    await requireOwnerOrAdmin(context, data.restaurantId);
+    await requireAdmin(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: restaurant } = await supabaseAdmin
       .from("restaurants")
@@ -282,7 +283,6 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
 async function persistRestaurantAgentPrompt(options: {
   restaurantId: string;
   userId: string;
-  isAdmin: boolean;
   agentPrompt: string;
   generatedWithAi: boolean;
 }): Promise<string> {
@@ -296,21 +296,19 @@ async function persistRestaurantAgentPrompt(options: {
     .eq("id", options.restaurantId);
   if (error) throw new Error(error.message);
 
-  if (options.isAdmin) {
-    const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
-    await recordAdminAction(supabaseAdmin, options.userId, {
-      action: "restaurant.update",
-      targetType: "restaurant",
-      targetId: options.restaurantId,
-      restaurantId: options.restaurantId,
-      label: await restaurantName(supabaseAdmin, options.restaurantId),
-      details: {
-        fields: ["agent_prompt"],
-        generatedWithAi: options.generatedWithAi,
-        length: trimmed.length,
-      },
-    });
-  }
+  const { recordAdminAction, restaurantName } = await import("@/lib/admin-audit.server");
+  await recordAdminAction(supabaseAdmin, options.userId, {
+    action: "restaurant.update",
+    targetType: "restaurant",
+    targetId: options.restaurantId,
+    restaurantId: options.restaurantId,
+    label: await restaurantName(supabaseAdmin, options.restaurantId),
+    details: {
+      fields: ["agent_prompt"],
+      generatedWithAi: options.generatedWithAi,
+      length: trimmed.length,
+    },
+  });
 
   return trimmed;
 }
@@ -319,7 +317,7 @@ export const generateGhlAgentPrompt = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(restaurantInput)
   .handler(async ({ data, context }) => {
-    const { isAdmin } = await requireOwnerOrAdmin(context, data.restaurantId);
+    await requireAdmin(context.userId);
     const { writeAgentPrompt } = await import("@/lib/agent-prompt.server");
     const generated = await writeAgentPrompt(data.restaurantId);
     if (generated.error || !generated.prompt) {
@@ -329,7 +327,6 @@ export const generateGhlAgentPrompt = createServerFn({ method: "POST" })
     const prompt = await persistRestaurantAgentPrompt({
       restaurantId: data.restaurantId,
       userId: context.userId,
-      isAdmin,
       agentPrompt: generated.prompt,
       generatedWithAi: true,
     });
@@ -345,11 +342,10 @@ export const saveGhlAgentPrompt = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const { isAdmin } = await requireOwnerOrAdmin(context, data.restaurantId);
+    await requireAdmin(context.userId);
     const agentPrompt = await persistRestaurantAgentPrompt({
       restaurantId: data.restaurantId,
       userId: context.userId,
-      isAdmin,
       agentPrompt: data.agentPrompt,
       generatedWithAi: false,
     });

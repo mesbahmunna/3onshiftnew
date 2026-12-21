@@ -35,7 +35,6 @@ import { MenuManager } from "@/components/menu-manager";
 import { supabase } from "@/integrations/supabase/client";
 import { STATE_TIMEZONES } from "@/lib/format";
 import { getWebsiteGhlWidget } from "@/lib/ghl.functions";
-import { buildGhlEmbedCode } from "@/lib/ghl-widget";
 import { PHONE_PUBLIC_ORIGIN } from "@/lib/phone-rules";
 import type { ParsedGooglePlace } from "@/lib/places";
 import { cn } from "@/lib/utils";
@@ -62,7 +61,8 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
   component: OnboardingPage,
 });
 
-const steps = ["Restaurant & hours", "Your menu", "Rules & channels", "GoHighLevel"];
+const BASE_STEPS = ["Restaurant & hours", "Your menu", "Rules & channels"] as const;
+const ADMIN_STEPS = [...BASE_STEPS, "GoHighLevel"] as const;
 
 async function applyGooglePlaceToRestaurant(restaurantId: string, place: ParsedGooglePlace) {
   await updateRestaurant({
@@ -103,7 +103,16 @@ function OnboardingPage() {
 function GuidedOnboarding({ initialStep }: { initialStep: number }) {
   const { restaurant } = useRestaurant();
   const [step, setStep] = useState(initialStep || 1);
-  const currentStep = Math.min(Math.max(step, 1), 4);
+  const adminQuery = useQuery({
+    queryKey: ["is-platform-admin"],
+    queryFn: () => getIsPlatformAdmin(),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const isAdmin = Boolean(adminQuery.data);
+  const steps = isAdmin ? ADMIN_STEPS : BASE_STEPS;
+  const maxStep = steps.length;
+  const currentStep = Math.min(Math.max(step, 1), maxStep);
 
   async function goTo(next: number) {
     setStep(next);
@@ -171,7 +180,9 @@ function GuidedOnboarding({ initialStep }: { initialStep: number }) {
         <div className="min-w-0">
           <StepCard
             step={currentStep}
-            onNext={() => void goTo(Math.min(4, currentStep + 1))}
+            maxStep={maxStep}
+            isAdmin={isAdmin}
+            onNext={() => void goTo(Math.min(maxStep, currentStep + 1))}
             onBack={() => void goTo(Math.max(1, currentStep - 1))}
           />
         </div>
@@ -208,7 +219,9 @@ function NoAssignedRestaurant() {
           <p className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-primary">
             Welcome{workspace?.profile?.display_name ? `, ${workspace.profile.display_name}` : ""}
           </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight">No restaurant assigned yet.</h1>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+            No restaurant assigned yet.
+          </h1>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">
             Your 3onShift login is ready, but a restaurant workspace has not been linked to this
             account yet. Please contact our team so we can finish provisioning your venue.
@@ -221,12 +234,21 @@ function NoAssignedRestaurant() {
                 </Link>
               </Button>
             )}
-            <Button asChild variant={adminQuery.data ? "outline" : "default"} className="rounded-full">
+            <Button
+              asChild
+              variant={adminQuery.data ? "outline" : "default"}
+              className="rounded-full"
+            >
               <Link to="/contact" search={{ topic: "general" }}>
                 Contact us <ArrowRight />
               </Link>
             </Button>
-            <Button type="button" variant="outline" className="rounded-full" onClick={() => void signOut()}>
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full"
+              onClick={() => void signOut()}
+            >
               <LogOut className="size-4" /> Sign out
             </Button>
           </div>
@@ -238,10 +260,14 @@ function NoAssignedRestaurant() {
 
 function StepCard({
   step,
+  maxStep,
+  isAdmin,
   onNext,
   onBack,
 }: {
   step: number;
+  maxStep: number;
+  isAdmin: boolean;
   onNext: () => void;
   onBack: () => void;
 }) {
@@ -291,25 +317,19 @@ function StepCard({
     typeof window !== "undefined" && window.location.origin
       ? window.location.origin
       : PHONE_PUBLIC_ORIGIN;
-  const ghlWidgetQuery = useQuery({
+  const widgetStatusQuery = useQuery({
     queryKey: ["website-ghl-widget", restaurant?.id],
     queryFn: () => getWebsiteGhlWidget({ data: { restaurantId: restaurant!.id } }),
     enabled: Boolean(restaurant?.id),
   });
-  const ghlWidget = ghlWidgetQuery.data ?? null;
-  const ghlEmbedCode =
-    ghlWidget?.mode === "ghl" && ghlWidget.widgetId
-      ? buildGhlEmbedCode({ widgetId: ghlWidget.widgetId, scriptUrl: ghlWidget.scriptUrl })
-      : null;
-  const widgetSnippet =
-    ghlEmbedCode ??
-    `<script src="${origin}/api/public/widget/embed.js?restaurant=${encodeURIComponent(restaurant!.slug)}" async></script>`;
+  const widgetReady = Boolean(widgetStatusQuery.data?.ready);
+  const widgetSnippet = `<script src="${origin}/api/public/widget/embed.js?restaurant=${encodeURIComponent(restaurant!.slug)}" async></script>`;
 
   return (
     <section className="rounded-3xl border bg-card p-5 shadow-sm sm:p-7 lg:p-8">
       <div className="mb-7">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
-          Step {step} of 4
+          Step {step} of {maxStep}
         </p>
         <h2 className="mt-2 text-3xl font-semibold tracking-tight">{titles[step - 1]}</h2>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">{descriptions[step - 1]}</p>
@@ -349,24 +369,29 @@ function StepCard({
           >
             <h3 className="mb-4 font-sans text-lg font-semibold">Website Chat &amp; Talk Widget</h3>
             {websiteGate.allowed ? (
-              <div className="space-y-3 rounded-2xl border bg-muted/30 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-medium">
-                    <Globe className="size-4 text-primary" />
-                    {ghlEmbedCode
-                      ? "Add GoHighLevel Web Chat & Voice Widget to your website"
-                      : "Add 3onShift Chat & Talk to your website"}
+              widgetReady ? (
+                <div className="space-y-3 rounded-2xl border bg-muted/30 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <Globe className="size-4 text-primary" />
+                      Add 3onShift Chat &amp; Voice Widget to your website
+                    </div>
+                    <Button asChild variant="outline" size="sm" className="rounded-full">
+                      <Link to="/website">
+                        Open Website page <ExternalLink className="size-3.5" />
+                      </Link>
+                    </Button>
                   </div>
-                  <Button asChild variant="outline" size="sm" className="rounded-full">
-                    <Link to="/website">
-                      Customise widget <ExternalLink className="size-3.5" />
-                    </Link>
-                  </Button>
+                  <pre className="overflow-x-auto rounded-xl border bg-background p-3 text-xs">
+                    <code>{widgetSnippet}</code>
+                  </pre>
                 </div>
-                <pre className="overflow-x-auto rounded-xl border bg-background p-3 text-xs">
-                  <code>{widgetSnippet}</code>
-                </pre>
-              </div>
+              ) : (
+                <div className="rounded-2xl border border-dashed bg-muted/20 p-4 text-sm text-muted-foreground">
+                  Our team is setting up your website chat &amp; voice widget. Once activated, your
+                  embed code will appear on the Website page.
+                </div>
+              )
             ) : (
               <div className="space-y-3">
                 <PlanUpgradeBanner service="website_widget" />
@@ -400,17 +425,16 @@ function StepCard({
           </div>
         </div>
       )}
-      {step === 4 && <GhlIntegrationPanel restaurantId={restaurant!.id} />}
+      {step === 4 && isAdmin && <GhlIntegrationPanel restaurantId={restaurant!.id} />}
       <div className="mt-8 flex items-center justify-between border-t pt-6">
         <Button variant="ghost" onClick={onBack} disabled={step === 1}>
           <ArrowLeft /> Back
         </Button>
-        {step < 4 && (
+        {step < maxStep ? (
           <Button onClick={onNext}>
             Continue <ArrowRight />
           </Button>
-        )}
-        {step === 4 && (
+        ) : (
           <Button onClick={() => void handleFinish()} disabled={finishing}>
             {finishing ? "Finishing..." : "Finish setup"} <ArrowRight />
           </Button>

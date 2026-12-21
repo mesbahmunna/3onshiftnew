@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { buildGhlInjectedEmbedJs } from "@/lib/ghl-widget";
-import { getPublicGhlWebWidget } from "@/lib/ghl.server";
+import { getPublicWidgetDelivery } from "@/lib/ghl.server";
 import { buildEmbedScript } from "@/lib/widget-embed";
 import { contrastTextColor, normaliseHexColor, normaliseWidgetIcon } from "@/lib/widget-theme";
 
@@ -10,18 +10,30 @@ export const Route = createFileRoute("/api/public/widget/embed.js")({
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const slug = url.searchParams.get("restaurant")?.trim() ?? "";
-        const ghlWidget = slug ? await getPublicGhlWebWidget(slug).catch(() => null) : null;
+        const delivery = slug
+          ? await getPublicWidgetDelivery(slug).catch(() => ({ kind: "pending" as const }))
+          : { kind: "pending" as const };
 
-        if (ghlWidget) {
+        if (delivery.kind === "ghl") {
           const script = buildGhlInjectedEmbedJs({
-            widgetId: ghlWidget.widgetId,
-            scriptUrl: ghlWidget.scriptUrl,
+            widgetId: delivery.widget.widgetId,
+            scriptUrl: delivery.widget.scriptUrl,
           });
           return new Response(script, {
             status: 200,
             headers: {
               "content-type": "application/javascript; charset=utf-8",
               "cache-control": "public, max-age=60",
+            },
+          });
+        }
+
+        if (delivery.kind === "pending") {
+          return new Response("/* Website chat widget is pending activation. */", {
+            status: 200,
+            headers: {
+              "content-type": "application/javascript; charset=utf-8",
+              "cache-control": "no-store",
             },
           });
         }

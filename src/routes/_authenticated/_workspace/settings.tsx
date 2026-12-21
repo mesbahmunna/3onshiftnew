@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeading } from "@/components/app-shell";
@@ -22,6 +23,7 @@ import { useRestaurant } from "@/components/restaurant-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getIsPlatformAdmin } from "@/lib/admin.functions";
 import { updateProfile, updateRestaurant } from "@/lib/workspace.functions";
 
 const SETTINGS_TABS = new Set([
@@ -75,7 +77,15 @@ export const Route = createFileRoute("/_authenticated/_workspace/settings")({
 function SettingsPage() {
   const { tab } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { role } = useRestaurant();
+  const { role, restaurant } = useRestaurant();
+  const adminQuery = useQuery({
+    queryKey: ["is-platform-admin"],
+    queryFn: () => getIsPlatformAdmin(),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const isAdmin = Boolean(adminQuery.data);
+  const activeTab = tab === "phone" && !isAdmin ? "restaurant" : tab;
   return (
     <>
       <PageHeading
@@ -84,7 +94,7 @@ function SettingsPage() {
         description="Update the details your team and AI receptionist use every day."
       />
       <Tabs
-        value={tab}
+        value={activeTab}
         onValueChange={(next) => navigate({ search: { tab: next } })}
         className="space-y-6"
       >
@@ -95,7 +105,7 @@ function SettingsPage() {
           <TabsTrigger value="printer">Kitchen printer</TabsTrigger>
           <TabsTrigger value="reservations">Reservations</TabsTrigger>
           <TabsTrigger value="voice">Receptionist</TabsTrigger>
-          <TabsTrigger value="phone">GoHighLevel</TabsTrigger>
+          {isAdmin && <TabsTrigger value="phone">GoHighLevel</TabsTrigger>}
           <TabsTrigger value="payments">Payments</TabsTrigger>
           {role === "owner" && <TabsTrigger value="subscription">Package</TabsTrigger>}
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
@@ -122,9 +132,11 @@ function SettingsPage() {
         <SettingsCard value="voice" title="AI receptionist">
           <VoiceSettingsForm />
         </SettingsCard>
-        <SettingsCard value="phone" title="GoHighLevel integration">
-          <GhlIntegrationPanel restaurantId={useRestaurant().restaurant!.id} />
-        </SettingsCard>
+        {isAdmin && (
+          <SettingsCard value="phone" title="GoHighLevel integration">
+            <GhlIntegrationPanel restaurantId={restaurant!.id} />
+          </SettingsCard>
+        )}
         <SettingsCard value="payments" title="Payouts to your bank">
           <PayoutSetup />
           <p className="mt-4 text-sm text-muted-foreground">
@@ -227,4 +239,3 @@ function ProfileForm() {
     </>
   );
 }
-

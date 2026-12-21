@@ -332,6 +332,72 @@ function ghlChannelCallFields(channel: GhlChannel = "phone") {
   return { access_source: "phone" as const, purpose: "ghl_voice" as const };
 }
 
+export type WebsiteWidgetStatus = {
+  ready: boolean;
+  mode: "ghl" | "native";
+};
+
+export async function getWebsiteWidgetStatusByRestaurantId(
+  restaurantId: string,
+): Promise<WebsiteWidgetStatus> {
+  const { data } = await supabaseAdmin
+    .from("restaurant_ghl_integrations")
+    .select("enabled, web_channel_mode, web_widget_id")
+    .eq("restaurant_id", restaurantId)
+    .maybeSingle();
+
+  const mode = normaliseGhlWebChannelMode(data?.web_channel_mode);
+  if (mode === "native") {
+    return { ready: true, mode: "native" };
+  }
+  const widgetId = (data?.web_widget_id ?? "").trim();
+  const ready = Boolean(data?.enabled && isValidGhlWidgetId(widgetId));
+  return { ready, mode: "ghl" };
+}
+
+export async function getPublicWidgetDelivery(
+  slug: string,
+): Promise<{ kind: "ghl"; widget: PublicGhlWebWidget } | { kind: "native" } | { kind: "pending" }> {
+  const cleanSlug = slug.trim();
+  if (!cleanSlug) return { kind: "pending" };
+  const { data: restaurant } = await supabaseAdmin
+    .from("restaurants")
+    .select("id")
+    .eq("slug", cleanSlug)
+    .maybeSingle();
+  if (!restaurant?.id) return { kind: "pending" };
+
+  const { data } = await supabaseAdmin
+    .from("restaurant_ghl_integrations")
+    .select("enabled, web_channel_mode, web_widget_id, web_widget_script_url")
+    .eq("restaurant_id", restaurant.id)
+    .maybeSingle();
+
+  const mode = normaliseGhlWebChannelMode(data?.web_channel_mode);
+  if (mode === "native") {
+    return { kind: "native" };
+  }
+
+  const widgetId = (data?.web_widget_id ?? "").trim();
+  if (!data?.enabled || !isValidGhlWidgetId(widgetId)) {
+    return { kind: "pending" };
+  }
+
+  const rawUrl = (data.web_widget_script_url ?? "").trim();
+  const scriptUrl = isValidGhlWidgetScriptUrl(rawUrl)
+    ? new URL(rawUrl).toString()
+    : DEFAULT_GHL_WIDGET_SCRIPT_URL;
+
+  return {
+    kind: "ghl",
+    widget: {
+      mode: "ghl",
+      widgetId,
+      scriptUrl,
+    },
+  };
+}
+
 export async function getPublicGhlWebWidgetByRestaurantId(
   restaurantId: string,
 ): Promise<PublicGhlWebWidget | null> {
@@ -358,9 +424,7 @@ export async function getPublicGhlWebWidgetByRestaurantId(
   };
 }
 
-export async function getPublicGhlWebWidget(
-  slug: string,
-): Promise<PublicGhlWebWidget | null> {
+export async function getPublicGhlWebWidget(slug: string): Promise<PublicGhlWebWidget | null> {
   const cleanSlug = slug.trim();
   if (!cleanSlug) return null;
   const { data: restaurant } = await supabaseAdmin

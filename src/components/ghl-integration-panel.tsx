@@ -35,7 +35,6 @@ import {
   testGhlOutboundWebhook,
 } from "@/lib/ghl.functions";
 import {
-  buildGhlEmbedCode,
   DEFAULT_GHL_WIDGET_SCRIPT_URL,
   parseGhlWidgetInput,
   type GhlWebChannelMode,
@@ -363,12 +362,21 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
     sampleDishName: data.sampleDishName,
     sampleOptionNames: data.sampleOptionNames,
   });
-  const generatedGhlEmbed = parsedWidgetResult.parsed?.widgetId
-    ? buildGhlEmbedCode({
-        widgetId: parsedWidgetResult.parsed.widgetId,
-        scriptUrl: parsedWidgetResult.parsed.scriptUrl,
-      })
+  const whitelabelEmbedCode = parsedWidgetResult.parsed?.widgetId
+    ? `<script src="${origin}/api/public/widget/embed.js?restaurant=${encodeURIComponent(data.slug)}" async></script>`
     : "";
+
+  function handleWidgetInputChange(nextValue: string) {
+    setDraftWebWidgetInput(nextValue);
+    if (!enabled) {
+      try {
+        const parsed = parseGhlWidgetInput(nextValue, baseWidgetScriptUrl);
+        if (parsed.widgetId) setDraftEnabled(true);
+      } catch {
+        // Invalid draft input leaves toggle unchanged
+      }
+    }
+  }
 
   const setupChecklistText = [
     `GoHighLevel Setup Checklist — ${data.restaurantName || data.slug}`,
@@ -540,7 +548,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
               rows={3}
               placeholder='Paste either your widget ID (e.g. 67f8aa112233445566778899) or the full <script src="https://widgets.leadconnectorhq.com/loader.js" ... data-widget-id="..."></script> from GHL Sites -> Chat Widget'
               value={webWidgetInput}
-              onChange={(e) => setDraftWebWidgetInput(e.target.value)}
+              onChange={(e) => handleWidgetInputChange(e.target.value)}
               className="font-mono text-xs"
             />
             {parsedWidgetResult.error ? (
@@ -556,17 +564,19 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             ) : (
               <p className="text-xs text-muted-foreground">
                 Leave blank until you copy your widget from GHL Sub-Account → Sites → Chat Widget.
+                Restaurant owners cannot see the website widget embed code until a widget ID is
+                saved here.
               </p>
             )}
           </div>
 
-          {generatedGhlEmbed && webChannelMode === "ghl" && (
+          {whitelabelEmbedCode && webChannelMode === "ghl" && (
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-muted-foreground">
-                Ready-to-paste GHL Web Chat &amp; Voice Embed Snippet
+                Whitelabel Restaurant Embed Snippet (shown to restaurant owner on /website)
               </Label>
               <pre className="overflow-x-auto rounded-lg border bg-background p-3 font-mono text-xs">
-                {generatedGhlEmbed}
+                {whitelabelEmbedCode}
               </pre>
             </div>
           )}
