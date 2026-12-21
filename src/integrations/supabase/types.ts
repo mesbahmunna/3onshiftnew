@@ -175,6 +175,7 @@ export type Database = {
           created_at: string
           duration_seconds: number | null
           expires_at: string
+          external_url: string | null
           id: string
           provider_recording_id: string
           restaurant_id: string
@@ -189,6 +190,7 @@ export type Database = {
           created_at?: string
           duration_seconds?: number | null
           expires_at: string
+          external_url?: string | null
           id?: string
           provider_recording_id: string
           restaurant_id: string
@@ -202,6 +204,7 @@ export type Database = {
           created_at?: string
           duration_seconds?: number | null
           expires_at?: string
+          external_url?: string | null
           id?: string
           provider_recording_id?: string
           restaurant_id?: string

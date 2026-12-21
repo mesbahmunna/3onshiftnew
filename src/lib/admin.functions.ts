@@ -64,7 +64,9 @@ export const listAdminRestaurants = createServerFn({ method: "GET" })
       db.from("profiles").select("id, display_name"),
       db.rpc("admin_restaurant_stats"),
       db.from("restaurant_payout_accounts").select("*"),
-      db.from("restaurant_ghl_integrations").select("restaurant_id, enabled, api_key_prefix, web_widget_id"),
+      db
+        .from("restaurant_ghl_integrations")
+        .select("restaurant_id, enabled, api_key_prefix, web_widget_id"),
       db.auth.admin.listUsers({ page: 1, perPage: 500 }),
     ]);
     if (error) throw new Error(error.message);
@@ -347,13 +349,15 @@ export const getAdminRestaurantDetail = createServerFn({ method: "GET" })
       db.from("phone_provider_records").select("*").eq("restaurant_id", id).maybeSingle(),
       db
         .from("calls")
-        .select("*")
+        .select("*, call_recordings(id, status, duration_seconds, expires_at)")
         .eq("restaurant_id", id)
         .order("started_at", { ascending: false })
         .limit(25),
       db
         .from("orders")
-        .select("*")
+        .select(
+          "*, call:calls!orders_call_id_fkey(id, direction, access_source, purpose, summary, transcript, usage_seconds, call_recordings(id, status, duration_seconds, expires_at))",
+        )
         .eq("restaurant_id", id)
         .order("created_at", { ascending: false })
         .limit(25),
@@ -1293,12 +1297,14 @@ export const listAdminActivity = createServerFn({ method: "GET" })
     // One extra row tells whether older rows exist.
     let callsQ = db
       .from("calls")
-      .select("*")
+      .select("*, call_recordings(id, status, duration_seconds, expires_at)")
       .order("started_at", { ascending: false })
       .limit(limit + 1);
     let ordersQ = db
       .from("orders")
-      .select("*")
+      .select(
+        "*, call:calls!orders_call_id_fkey(id, direction, access_source, purpose, summary, transcript, usage_seconds, call_recordings(id, status, duration_seconds, expires_at))",
+      )
       .order("created_at", { ascending: false })
       .limit(limit + 1);
     let resQ = db
@@ -1409,6 +1415,7 @@ export const listAdminActivity = createServerFn({ method: "GET" })
       calls: calls.map((c) => ({
         ...c,
         restaurantName: restMap.get(c.restaurant_id)?.name ?? "Restaurant",
+        timezone: restMap.get(c.restaurant_id)?.timezone ?? "Australia/Sydney",
         durationSeconds: c.ended_at
           ? Math.max(
               0,
@@ -1422,6 +1429,7 @@ export const listAdminActivity = createServerFn({ method: "GET" })
       orders: orders.map((o) => ({
         ...o,
         restaurantName: restMap.get(o.restaurant_id)?.name ?? "Restaurant",
+        timezone: restMap.get(o.restaurant_id)?.timezone ?? "Australia/Sydney",
         items: (orderItems ?? []).filter((item) => item.order_id === o.id),
       })),
       reservations: reservations.map((r) => ({

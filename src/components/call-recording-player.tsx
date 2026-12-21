@@ -19,11 +19,27 @@ import { formatRecordingLength } from "@/lib/call-recording-rules";
 import { deleteCallRecording, getCallRecordingUrl } from "@/lib/call-recordings.functions";
 import { formatDateTime } from "@/lib/format";
 
-export type CallRecordingSummary = { id: string; status: string; duration_seconds: number | null; expires_at: string };
-const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Please try again.");
+export type CallRecordingSummary = {
+  id: string;
+  status: string;
+  duration_seconds: number | null;
+  expires_at: string;
+};
+const message = (error: unknown) =>
+  error instanceof Error ? error.message : "Something went wrong. Please try again.";
 
 /** Play and delete controls for one call's recording. Audio is fetched through a private link only when Play is pressed. */
-export function CallRecordingPlayer({ recording, restaurantId, timezone, canDelete }: { recording: CallRecordingSummary; restaurantId: string; timezone: string; canDelete: boolean }) {
+export function CallRecordingPlayer({
+  recording,
+  restaurantId,
+  timezone,
+  canDelete,
+}: {
+  recording: CallRecordingSummary;
+  restaurantId: string;
+  timezone: string;
+  canDelete: boolean;
+}) {
   const queryClient = useQueryClient();
   const getUrl = useServerFn(getCallRecordingUrl);
   const deleteFn = useServerFn(deleteCallRecording);
@@ -37,13 +53,23 @@ export function CallRecordingPlayer({ recording, restaurantId, timezone, canDele
     mutationFn: () => deleteFn({ data: { recordingId: recording.id } }),
     onSuccess: async () => {
       setUrl(null);
-      await queryClient.invalidateQueries({ queryKey: ["calls", restaurantId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["calls", restaurantId] }),
+        queryClient.invalidateQueries({ queryKey: ["orders", restaurantId] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-activity"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-restaurant", restaurantId] }),
+      ]);
       toast.success("Recording deleted");
     },
     onError: (error) => toast.error(message(error)),
   });
 
-  if (recording.status === "saving") return <p className="mt-4 text-sm text-muted-foreground">The recording of this call is being saved.</p>;
+  if (recording.status === "saving")
+    return (
+      <p className="mt-4 text-sm text-muted-foreground">
+        The recording of this call is being saved.
+      </p>
+    );
   if (recording.status !== "ready") return null;
   const length = formatRecordingLength(recording.duration_seconds);
 
@@ -52,11 +78,24 @@ export function CallRecordingPlayer({ recording, restaurantId, timezone, canDele
       <div className="flex flex-wrap items-center gap-2">
         {url ? (
           // A fresh link is requested if this one runs out before the audio is played.
-          <audio controls autoPlay preload="auto" src={url} className="h-10 w-full max-w-md" onError={() => setUrl(null)}>
+          <audio
+            controls
+            autoPlay
+            preload="auto"
+            src={url}
+            className="h-10 w-full max-w-md"
+            onError={() => setUrl(null)}
+          >
             <track kind="captions" />
           </audio>
         ) : (
-          <Button type="button" variant="outline" size="sm" disabled={play.isPending} onClick={() => play.mutate()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={play.isPending}
+            onClick={() => play.mutate()}
+          >
             {play.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}
             Play recording{length ? ` (${length})` : ""}
           </Button>
@@ -72,17 +111,23 @@ export function CallRecordingPlayer({ recording, restaurantId, timezone, canDele
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete this recording?</AlertDialogTitle>
-                <AlertDialogDescription>The audio is removed for good. The call and its summary stay in Call history.</AlertDialogDescription>
+                <AlertDialogDescription>
+                  The audio is removed for good. The call and its summary stay in Call history.
+                </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Keep it</AlertDialogCancel>
-                <AlertDialogAction onClick={() => remove.mutate()}>Delete recording</AlertDialogAction>
+                <AlertDialogAction onClick={() => remove.mutate()}>
+                  Delete recording
+                </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
         )}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Deleted automatically on {formatDateTime(recording.expires_at, timezone)}.</p>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Deleted automatically on {formatDateTime(recording.expires_at, timezone)}.
+      </p>
     </div>
   );
 }

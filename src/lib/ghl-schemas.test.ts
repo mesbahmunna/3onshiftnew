@@ -132,6 +132,7 @@ describe("GHL Custom Action Zod schemas", () => {
         customer_phone: null,
         transcript: null,
         summary: null,
+        recording_url: "",
         outcome: "",
         usage_seconds: "",
         started_at: "",
@@ -140,12 +141,28 @@ describe("GHL Custom Action Zod schemas", () => {
     ).toMatchObject({
       call_id: "call_abc",
       customer_phone: undefined,
+      recording_url: undefined,
       outcome: "completed",
       usage_seconds: 0,
       started_at: undefined,
       ended_at: undefined,
       channel: "phone",
     });
+
+    expect(
+      ghlCallLogSchema.parse({
+        call_id: "call_rec",
+        transcript: "Hello",
+        recording_url: "https://cdn.example.com/call.mp3",
+      }).recording_url,
+    ).toBe("https://cdn.example.com/call.mp3");
+
+    expect(() =>
+      ghlCallLogSchema.parse({
+        call_id: "call_bad_rec",
+        recording_url: "http://cdn.example.com/call.mp3",
+      }),
+    ).toThrow("recording_url must start with https://");
   });
 
   it("accepts ASAP strings and JSON-stringified items/comma-separated options from GHL cURL fields", () => {

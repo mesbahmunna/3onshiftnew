@@ -22,6 +22,18 @@ describe("buildGhlCurlSnippets", () => {
     expect(snippets[2]!.triggerCondition).toContain("ONLY after reading back");
     expect(snippets[2]!.parameters.some((p) => p.name === "items[].option_names")).toBe(true);
     expect(snippets[5]!.placement).toBe("workflow_webhook");
+    expect(snippets[5]!.curl).toContain('"recording_url": "{{voice_ai.recording_url}}"');
+  });
+
+  it("uses contact.id and post_chat_log for web_chat channel", () => {
+    const snippets = buildGhlCurlSnippets({
+      origin: "https://3onshiftnew.vercel.app",
+      apiKey: "ghl_secret_123",
+      channel: "web_chat",
+    });
+    expect(snippets[2]!.curl).toContain('"call_id": "{{contact.id}}"');
+    expect(snippets[5]!.actionName).toBe("post_chat_log");
+    expect(snippets[5]!.curl).toContain('"channel": "web_chat"');
   });
 
   it("falls back to placeholder token and phone channel when omitted", () => {

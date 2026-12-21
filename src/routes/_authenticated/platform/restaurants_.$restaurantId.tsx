@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AdminHistoryList } from "@/components/admin-history-list";
 import { AdminNotes } from "@/components/admin-notes";
 import { AdminAiTraining } from "@/components/admin-ai-training";
+import { CallRecordingPlayer } from "@/components/call-recording-player";
 import { GhlIntegrationPanel } from "@/components/ghl-integration-panel";
 import {
   AdminMenuTools,
@@ -196,11 +197,25 @@ function AdminRestaurantDetailPage() {
           />
         </TabsContent>
         <TabsContent value="training">
-          <AdminAiTraining key={r.updated_at} restaurantId={r.id} instructions={r.agent_prompt}
-            answers={Array.isArray(r.common_questions) ? r.common_questions.flatMap((entry) =>
-              entry && typeof entry === "object" && !Array.isArray(entry) && typeof entry["question"] === "string" && typeof entry["answer"] === "string"
-                ? [{ question: entry["question"], answer: entry["answer"] }] : []) : []}
-            onSaved={reload} />
+          <AdminAiTraining
+            key={r.updated_at}
+            restaurantId={r.id}
+            instructions={r.agent_prompt}
+            answers={
+              Array.isArray(r.common_questions)
+                ? r.common_questions.flatMap((entry) =>
+                    entry &&
+                    typeof entry === "object" &&
+                    !Array.isArray(entry) &&
+                    typeof entry["question"] === "string" &&
+                    typeof entry["answer"] === "string"
+                      ? [{ question: entry["question"], answer: entry["answer"] }]
+                      : [],
+                  )
+                : []
+            }
+            onSaved={reload}
+          />
         </TabsContent>
 
         <TabsContent value="menu" className="space-y-4">
@@ -1250,22 +1265,62 @@ function AdminRestaurantActivityTab({
   callbacks: DetailData["callbacks"];
   timezone: string;
 }) {
+  const [openCallId, setOpenCallId] = useState<string | null>(null);
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
+
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="rounded-2xl border bg-card p-5">
         <h3 className="font-semibold">Recent calls ({calls.length})</h3>
         <ul className="mt-3 divide-y text-sm">
-          {calls.map((c) => (
-            <li key={c.id} className="py-2.5">
-              <div className="flex justify-between">
-                <span className="font-medium">{c.customer_phone || c.access_source}</span>
-                <span className="text-xs text-muted-foreground">{c.outcome}</span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {formatDateTime(c.started_at, timezone)}
-              </p>
-            </li>
-          ))}
+          {calls.map((c) => {
+            const expanded = openCallId === c.id;
+            return (
+              <li key={c.id} className="space-y-2 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-medium">{c.customer_phone || c.access_source}</span>
+                    <p className="text-xs text-muted-foreground">
+                      {formatDateTime(c.started_at, timezone)} · {c.outcome}
+                    </p>
+                  </div>
+                  {(c.transcript || c.summary) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setOpenCallId(expanded ? null : c.id)}
+                    >
+                      {expanded ? "Hide log" : "Transcript"}
+                    </Button>
+                  )}
+                </div>
+                {c.call_recordings.map((recording) => (
+                  <CallRecordingPlayer
+                    key={recording.id}
+                    recording={recording}
+                    restaurantId={c.restaurant_id}
+                    timezone={timezone}
+                    canDelete={false}
+                  />
+                ))}
+                {expanded && (
+                  <div className="space-y-2 pt-1">
+                    {c.summary && (
+                      <p className="rounded-lg bg-muted p-2.5 text-xs text-muted-foreground">
+                        {c.summary}
+                      </p>
+                    )}
+                    {c.transcript && (
+                      <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-background p-2.5 font-sans text-xs">
+                        {c.transcript}
+                      </pre>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
       <div className="rounded-2xl border bg-card p-5">
@@ -1274,16 +1329,56 @@ function AdminRestaurantActivityTab({
           {callbacks.length})
         </h3>
         <ul className="mt-3 divide-y text-sm">
-          {orders.map((o) => (
-            <li key={o.id} className="flex justify-between py-2.5">
-              <span>
-                {o.customer_name} ({o.order_type})
-              </span>
-              <span className="font-semibold text-primary">
-                {formatAud(o.total_cents)} · {o.status}
-              </span>
-            </li>
-          ))}
+          {orders.map((o) => {
+            const expanded = openOrderId === o.id;
+            return (
+              <li key={o.id} className="space-y-2 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-medium">
+                      {o.order_number} · {o.customer_name} ({o.order_type})
+                    </span>
+                    <p className="text-xs font-semibold text-primary">
+                      {formatAud(o.total_cents)} · {o.status}
+                    </p>
+                  </div>
+                  {o.call && (o.call.transcript || o.call.summary) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setOpenOrderId(expanded ? null : o.id)}
+                    >
+                      {expanded ? "Hide log" : "Transcript"}
+                    </Button>
+                  )}
+                </div>
+                {o.call?.call_recordings.map((recording) => (
+                  <CallRecordingPlayer
+                    key={recording.id}
+                    recording={recording}
+                    restaurantId={o.restaurant_id}
+                    timezone={timezone}
+                    canDelete={false}
+                  />
+                ))}
+                {expanded && o.call && (
+                  <div className="space-y-2 pt-1">
+                    {o.call.summary && (
+                      <p className="rounded-lg bg-muted p-2.5 text-xs text-muted-foreground">
+                        {o.call.summary}
+                      </p>
+                    )}
+                    {o.call.transcript && (
+                      <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-background p-2.5 font-sans text-xs">
+                        {o.call.transcript}
+                      </pre>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
     </div>

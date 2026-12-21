@@ -70,6 +70,7 @@ export function buildGhlCurlSnippets(options: {
   const origin = options.origin.replace(/\/+$/, "");
   const key = options.apiKey?.trim() || "YOUR_GHL_API_KEY";
   const channel: GhlChannel = options.channel ?? "phone";
+  const callIdTemplate = channel === "web_chat" ? "{{contact.id}}" : "{{call.id}}";
   const sampleDish = options.sampleDishName?.trim() || "Exact Dish Name";
   const sampleOptions = options.sampleOptionNames?.trim() || "";
 
@@ -280,7 +281,7 @@ export function buildGhlCurlSnippets(options: {
     "delivery_suburb": "<AI_COLLECTED_STRING>",
     "delivery_postcode": "<AI_COLLECTED_STRING>",
     "notes": "<AI_COLLECTED_STRING>",
-    "call_id": "{{call.id}}",
+    "call_id": "${callIdTemplate}",
     "caller_phone": "{{contact.phone}}",
     "channel": "${channel}",
     "items": [
@@ -376,7 +377,7 @@ export function buildGhlCurlSnippets(options: {
     "customer_email": "<AI_COLLECTED_STRING>",
     "custom_answer": "<AI_COLLECTED_STRING>",
     "notes": "<AI_COLLECTED_STRING>",
-    "call_id": "{{call.id}}",
+    "call_id": "${callIdTemplate}",
     "caller_phone": "{{contact.phone}}",
     "channel": "${channel}"
   }'`,
@@ -433,40 +434,85 @@ export function buildGhlCurlSnippets(options: {
     "customer_name": "<AI_COLLECTED_STRING>",
     "customer_phone": "<AI_COLLECTED_STRING>",
     "reason": "<AI_COLLECTED_STRING>",
-    "call_id": "{{call.id}}",
+    "call_id": "${callIdTemplate}",
     "caller_phone": "{{contact.phone}}",
     "channel": "${channel}"
   }'`,
     },
-    {
-      id: "call-log",
-      name: "6. post_call_log",
-      actionName: "post_call_log",
-      placement: "workflow_webhook",
-      placementLabel: "After-call Workflow Webhook",
-      method: "POST",
-      description:
-        "Add in GHL Automation -> Workflows (trigger: Voice AI Call Completed -> Webhook) to save transcripts in 3onShift.",
-      triggerCondition: "Triggered automatically after a Voice AI call finishes via GHL Workflow.",
-      waitMessage: "Not used (runs after the call ends).",
-      retryOnFailure: true,
-      timeoutSeconds: 10,
-      requiredFieldsNote:
-        "Do NOT add inside the during-call Custom Action popup; runs after call completion.",
-      parameters: [],
-      sampleJson: JSON.stringify(
-        {
-          call_id: "sample_call_123",
-          customer_phone: "0412345678",
-          transcript: "Sample call transcript",
-          summary: "Caller inquired about pickup order.",
-          outcome: "completed",
-          usage_seconds: 120,
-        },
-        null,
-        2,
-      ),
-      curl: `curl -X POST '${origin}/api/public/ghl/call-log' \\
+    channel === "web_chat"
+      ? {
+          id: "call-log",
+          name: "6. post_chat_log",
+          actionName: "post_chat_log",
+          placement: "workflow_webhook",
+          placementLabel: "After-chat Workflow Webhook",
+          method: "POST",
+          description:
+            "Add in GHL Automation -> Workflows (Conversation AI / Contact Replied -> Webhook) to save chat transcripts on orders in 3onShift.",
+          triggerCondition:
+            "Triggered automatically when a Conversation AI web chat finishes via GHL Workflow.",
+          waitMessage: "Not used (runs after the chat ends).",
+          retryOnFailure: true,
+          timeoutSeconds: 10,
+          requiredFieldsNote:
+            "Do NOT add inside Conversation AI API Call actions; runs from a GHL Workflow Webhook.",
+          parameters: [],
+          sampleJson: JSON.stringify(
+            {
+              call_id: "sample_contact_123",
+              customer_phone: "0412345678",
+              transcript: "Visitor: Hi, 1 Cheese Pasta for pickup.\nAssistant: Confirmed!",
+              summary: "Customer ordered 1 Cheese Pasta for pickup.",
+              outcome: "completed",
+              channel: "web_chat",
+            },
+            null,
+            2,
+          ),
+          curl: `curl -X POST '${origin}/api/public/ghl/call-log' \\
+  -H 'Content-Type: application/json' \\
+  -H 'Authorization: Bearer ${key}' \\
+  -d '{
+    "call_id": "{{contact.id}}",
+    "customer_phone": "{{contact.phone}}",
+    "transcript": "{{message.body}}",
+    "summary": "{{conversation.summary}}",
+    "outcome": "completed",
+    "channel": "web_chat"
+  }'`,
+        }
+      : {
+          id: "call-log",
+          name: "6. post_call_log",
+          actionName: "post_call_log",
+          placement: "workflow_webhook",
+          placementLabel: "After-call Workflow Webhook",
+          method: "POST",
+          description:
+            "Add in GHL Automation -> Workflows (trigger: Voice AI Call Completed / Transcript Generated -> Webhook) to save transcripts & call recordings in 3onShift.",
+          triggerCondition:
+            "Triggered automatically after a Voice AI call finishes via GHL Workflow.",
+          waitMessage: "Not used (runs after the call ends).",
+          retryOnFailure: true,
+          timeoutSeconds: 10,
+          requiredFieldsNote:
+            "Do NOT add inside the during-call Custom Action popup; map recording_url from GHL's Call/Voice custom value.",
+          parameters: [],
+          sampleJson: JSON.stringify(
+            {
+              call_id: "sample_call_123",
+              customer_phone: "0412345678",
+              transcript: "Sample call transcript",
+              summary: "Caller inquired about pickup order.",
+              recording_url: "https://example.com/recordings/sample-call.mp3",
+              outcome: "completed",
+              usage_seconds: 120,
+              channel,
+            },
+            null,
+            2,
+          ),
+          curl: `curl -X POST '${origin}/api/public/ghl/call-log' \\
   -H 'Content-Type: application/json' \\
   -H 'Authorization: Bearer ${key}' \\
   -d '{
@@ -474,10 +520,12 @@ export function buildGhlCurlSnippets(options: {
     "customer_phone": "{{contact.phone}}",
     "transcript": "{{voice_ai.transcript}}",
     "summary": "{{voice_ai.summary}}",
+    "recording_url": "{{voice_ai.recording_url}}",
     "outcome": "completed",
-    "usage_seconds": 120
+    "usage_seconds": 120,
+    "channel": "${channel}"
   }'`,
-    },
+        },
   ];
 }
 

@@ -1,10 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import {
-  advanceBookingCutoffMs,
-  getOverlapWindowBounds,
-} from "@/lib/restaurant-rules";
+import { advanceBookingCutoffMs, getOverlapWindowBounds } from "@/lib/restaurant-rules";
 import { staffStatusSources, validateAdvancedBooking } from "@/lib/reservation-rules";
 import { confirmOrder, prepareOrder } from "@/lib/voice-tools";
 import { orderSourceLabel } from "@/lib/order-source";
@@ -18,7 +15,9 @@ export const getOrders = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { data: orders, error } = await context.supabase
       .from("orders")
-      .select("*, items:order_items(*), call:calls!orders_call_id_fkey(direction, access_source, purpose)")
+      .select(
+        "*, items:order_items(*), call:calls!orders_call_id_fkey(id, direction, access_source, purpose, summary, transcript, usage_seconds, started_at, call_recordings(id, status, duration_seconds, expires_at))",
+      )
       .eq("restaurant_id", data.restaurantId)
       .order("created_at", { ascending: false })
       .limit(100);
@@ -26,6 +25,18 @@ export const getOrders = createServerFn({ method: "GET" })
     return orders.map(({ call, ...order }) => ({
       ...order,
       sourceLabel: orderSourceLabel(order.source, call),
+      call: call
+        ? {
+            id: call.id,
+            purpose: call.purpose,
+            access_source: call.access_source,
+            summary: call.summary,
+            transcript: call.transcript,
+            usage_seconds: call.usage_seconds,
+            started_at: call.started_at,
+            recordings: call.call_recordings ?? [],
+          }
+        : null,
     }));
   });
 
@@ -131,12 +142,21 @@ export const createReservation = createServerFn({ method: "POST" })
       .select("*")
       .eq("restaurant_id", data.restaurantId);
     if (hoursError) throw new Error(hoursError.message);
-    const { data: specialDates, error: datesError } = await context.supabase.from("reservation_special_dates").select("*").eq("restaurant_id", data.restaurantId);
+    const { data: specialDates, error: datesError } = await context.supabase
+      .from("reservation_special_dates")
+      .select("*")
+      .eq("restaurant_id", data.restaurantId);
     if (datesError) throw new Error(datesError.message);
-    validateAdvancedBooking({ start: data.reservationStart, partySize: data.partySize,
-      minPartySize: restaurant.reservation_min_party_size, maxPartySize: restaurant.reservation_max_party_size,
-      noticeMinutes: restaurant.reservation_notice_minutes, timezone: restaurant.timezone,
-      openingHours, specialDates });
+    validateAdvancedBooking({
+      start: data.reservationStart,
+      partySize: data.partySize,
+      minPartySize: restaurant.reservation_min_party_size,
+      maxPartySize: restaurant.reservation_max_party_size,
+      noticeMinutes: restaurant.reservation_notice_minutes,
+      timezone: restaurant.timezone,
+      openingHours,
+      specialDates,
+    });
     const { windowStart, slotEnd } = getOverlapWindowBounds(
       data.reservationStart,
       restaurant.reservation_slot_minutes,
@@ -274,7 +294,8 @@ export const updateReservationStatus = createServerFn({ method: "POST" })
       .select("*")
       .maybeSingle();
     if (error) throw new Error(error.message);
-    if (!reservation) throw new Error("This booking has already changed. Check its latest status and try again.");
+    if (!reservation)
+      throw new Error("This booking has already changed. Check its latest status and try again.");
     if (reservation.source !== "test") {
       const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
       await emitGhlEvent(data.restaurantId, "reservation.status_changed", {
@@ -296,7 +317,9 @@ export const getCalls = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { data: calls, error } = await context.supabase
       .from("calls")
-      .select("*, call_recordings(id, status, duration_seconds, expires_at)")
+      .select(
+        "*, call_recordings(id, status, duration_seconds, expires_at), orders:orders!orders_call_id_fkey(id, order_number)",
+      )
       .eq("restaurant_id", data.restaurantId)
       .order("started_at", { ascending: false })
       .limit(100);

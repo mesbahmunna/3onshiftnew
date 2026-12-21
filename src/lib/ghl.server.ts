@@ -818,52 +818,105 @@ export async function recordGhlCallLog(restaurant: Restaurant, rawBody: unknown)
   const explicitChannel = hasExplicitGhlChannel(rawBody);
   const customerPhone = parsed.customer_phone?.trim() || null;
 
+  let matchedCall: {
+    id: string;
+    transcript: string;
+    summary: string;
+    started_at: string;
+  } | null = null;
+
   if (providerId) {
     const { data: existing } = await supabaseAdmin
       .from("calls")
-      .select("id")
+      .select("id, transcript, summary, started_at")
       .eq("restaurant_id", restaurant.id)
       .eq("provider_call_id", providerId)
       .maybeSingle();
-    if (existing?.id) {
-      const updatePatch = {
-        ...(explicitChannel
-          ? { access_source: callFields.access_source, purpose: callFields.purpose }
-          : {}),
-        ...(customerPhone ? { customer_phone: customerPhone } : {}),
-        transcript: parsed.transcript ?? "",
-        summary: parsed.summary ?? "",
-        outcome: parsed.outcome,
-        usage_seconds: parsed.usage_seconds ?? 0,
-        ...(parsed.started_at ? { started_at: parsed.started_at } : {}),
-        ended_at: parsed.ended_at ?? new Date().toISOString(),
-      };
-      const { error } = await supabaseAdmin.from("calls").update(updatePatch).eq("id", existing.id);
-      if (error) throw new Error(error.message);
-      return { ok: true, call_id: existing.id, updated: true };
-    }
+    if (existing?.id) matchedCall = existing;
   }
 
-  const insertPatch = {
-    restaurant_id: restaurant.id,
-    direction: "inbound",
-    access_source: callFields.access_source,
-    purpose: callFields.purpose,
-    provider_call_id: providerId,
-    customer_phone: customerPhone,
-    transcript: parsed.transcript ?? "",
-    summary: parsed.summary ?? "",
-    outcome: parsed.outcome,
-    usage_seconds: parsed.usage_seconds ?? 0,
-    ...(parsed.started_at ? { started_at: parsed.started_at } : {}),
-    ended_at: parsed.ended_at ?? new Date().toISOString(),
-  };
+  // Fallback for GHL workflows (e.g. Transcript Generated) that omit {{call.id}}: match recent call for the same phone.
+  if (!matchedCall && customerPhone) {
+    const cutoffIso = new Date(Date.now() - 30 * 60_000).toISOString();
+    const { data: recentRows } = await supabaseAdmin
+      .from("calls")
+      .select("id, transcript, summary, started_at")
+      .eq("restaurant_id", restaurant.id)
+      .eq("customer_phone", customerPhone)
+      .gte("created_at", cutoffIso)
+      .order("created_at", { ascending: false })
+      .limit(5);
+    matchedCall = recentRows?.find((row) => !row.transcript?.trim()) ?? recentRows?.[0] ?? null;
+  }
 
-  const { data: created, error } = await supabaseAdmin
-    .from("calls")
-    .insert(insertPatch)
-    .select("id")
-    .single();
-  if (error || !created) throw new Error(error?.message ?? "Could not save call log");
-  return { ok: true, call_id: created.id, updated: false };
+  const nextTranscript = parsed.transcript?.trim() ?? "";
+  const nextSummary = parsed.summary?.trim() ?? "";
+  let savedCallId: string;
+  let startedAtForRecording: string | null = parsed.started_at ?? null;
+  let updated = false;
+
+  if (matchedCall) {
+    const updatePatch = {
+      ...(explicitChannel
+        ? { access_source: callFields.access_source, purpose: callFields.purpose }
+        : {}),
+      ...(customerPhone ? { customer_phone: customerPhone } : {}),
+      ...(nextTranscript || !matchedCall.transcript ? { transcript: nextTranscript } : {}),
+      ...(nextSummary || !matchedCall.summary ? { summary: nextSummary } : {}),
+      outcome: parsed.outcome,
+      ...(parsed.usage_seconds ? { usage_seconds: parsed.usage_seconds } : {}),
+      ...(parsed.started_at ? { started_at: parsed.started_at } : {}),
+      ended_at: parsed.ended_at ?? new Date().toISOString(),
+    };
+    const { error } = await supabaseAdmin
+      .from("calls")
+      .update(updatePatch)
+      .eq("id", matchedCall.id);
+    if (error) throw new Error(error.message);
+    savedCallId = matchedCall.id;
+    startedAtForRecording = startedAtForRecording ?? matchedCall.started_at;
+    updated = true;
+  } else {
+    const insertPatch = {
+      restaurant_id: restaurant.id,
+      direction: "inbound",
+      access_source: callFields.access_source,
+      purpose: callFields.purpose,
+      provider_call_id: providerId,
+      customer_phone: customerPhone,
+      transcript: nextTranscript,
+      summary: nextSummary,
+      outcome: parsed.outcome,
+      usage_seconds: parsed.usage_seconds ?? 0,
+      ...(parsed.started_at ? { started_at: parsed.started_at } : {}),
+      ended_at: parsed.ended_at ?? new Date().toISOString(),
+    };
+
+    const { data: created, error } = await supabaseAdmin
+      .from("calls")
+      .insert(insertPatch)
+      .select("id, started_at")
+      .single();
+    if (error || !created) throw new Error(error?.message ?? "Could not save call log");
+    savedCallId = created.id;
+    startedAtForRecording = startedAtForRecording ?? created.started_at;
+  }
+
+  if (parsed.recording_url) {
+    const { saveExternalCallRecording } = await import("@/lib/call-recordings.server");
+    await saveExternalCallRecording({
+      restaurantId: restaurant.id,
+      callId: savedCallId,
+      startedAt: startedAtForRecording,
+      recordingUrl: parsed.recording_url,
+      durationSeconds: parsed.usage_seconds || null,
+    });
+  }
+
+  return {
+    ok: true,
+    call_id: savedCallId,
+    updated,
+    has_recording: Boolean(parsed.recording_url),
+  };
 }

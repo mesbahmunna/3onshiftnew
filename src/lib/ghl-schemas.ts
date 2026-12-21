@@ -218,6 +218,16 @@ export const ghlCallLogSchema = z.object({
   customer_phone: blankToUndefined(z.string().trim().max(30)),
   transcript: z.preprocess((v) => (v === null || v === undefined ? "" : v), z.string().max(50_000)),
   summary: z.preprocess((v) => (v === null || v === undefined ? "" : v), z.string().max(4000)),
+  recording_url: blankToUndefined(
+    z
+      .string()
+      .trim()
+      .url()
+      .max(1000)
+      .refine((value) => value.toLowerCase().startsWith("https://"), {
+        message: "recording_url must start with https://",
+      }),
+  ),
   outcome: blankToUndefined(z.enum(["completed", "transferred", "missed", "failed"])).transform(
     (v) => v ?? "completed",
   ),

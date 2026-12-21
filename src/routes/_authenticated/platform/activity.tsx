@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, LoaderCircle, Search } from "lucide-react";
 import { toast } from "sonner";
+import { CallRecordingPlayer } from "@/components/call-recording-player";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -111,6 +112,7 @@ function AdminActivityPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
   const [selectedCall, setSelectedCall] = useState<ActivityData["calls"][number] | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<ActivityData["orders"][number] | null>(null);
 
   const query = useQuery({
     queryKey: ["admin-activity", search, limit],
@@ -333,6 +335,7 @@ function AdminActivityPage() {
                     <TableHead>Total</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Placed</TableHead>
+                    <TableHead className="text-right">Recording / Log</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -378,6 +381,23 @@ function AdminActivityPage() {
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {formatDateTime(o.created_at)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {o.call &&
+                        (o.call.call_recordings.length > 0 ||
+                          o.call.summary ||
+                          o.call.transcript) ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSelectedOrder(o)}
+                          >
+                            Inspect
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -543,11 +563,58 @@ function AdminActivityPage() {
                   Error: {selectedCall.error_message}
                 </p>
               )}
+              {selectedCall.call_recordings.map((recording) => (
+                <CallRecordingPlayer
+                  key={recording.id}
+                  recording={recording}
+                  restaurantId={selectedCall.restaurant_id}
+                  timezone={selectedCall.timezone}
+                  canDelete={false}
+                />
+              ))}
               {selectedCall.summary && (
                 <div className="rounded-xl bg-muted p-3 text-xs">{selectedCall.summary}</div>
               )}
               <pre className="whitespace-pre-wrap rounded-xl border bg-background p-4 font-sans text-xs leading-6">
                 {selectedCall.transcript || "No transcript captured."}
+              </pre>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(selectedOrder)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedOrder(null);
+        }}
+      >
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {selectedOrder?.restaurantName} — {selectedOrder?.order_number}
+            </DialogTitle>
+          </DialogHeader>
+          {selectedOrder && (
+            <div className="space-y-4 text-sm">
+              <p className="text-xs text-muted-foreground">
+                {selectedOrder.customer_name} · {selectedOrder.customer_phone} ·{" "}
+                {selectedOrder.order_type} · {formatAud(selectedOrder.total_cents)}
+              </p>
+              {selectedOrder.call?.call_recordings.map((recording) => (
+                <CallRecordingPlayer
+                  key={recording.id}
+                  recording={recording}
+                  restaurantId={selectedOrder.restaurant_id}
+                  timezone={selectedOrder.timezone}
+                  canDelete={false}
+                />
+              ))}
+              {selectedOrder.call?.summary && (
+                <div className="rounded-xl bg-muted p-3 text-xs">{selectedOrder.call.summary}</div>
+              )}
+              <pre className="whitespace-pre-wrap rounded-xl border bg-background p-4 font-sans text-xs leading-6">
+                {selectedOrder.call?.transcript || "No transcript captured."}
               </pre>
             </div>
           )}
