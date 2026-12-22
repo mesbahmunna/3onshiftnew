@@ -9,7 +9,7 @@ const bookSchema = z.object({
   partySize: z.number().int().min(1).max(100),
   customerName: z.string().trim().min(1).max(120),
   customerPhone: z.string().trim().min(6).max(30),
-  customerEmail: z.string().trim().email().max(200).or(z.literal("")).optional(),
+  customerEmail: z.string().trim().email("Please enter a valid email address.").max(200),
   customAnswer: z.string().trim().max(1000).optional(),
   seatingAreaId: z.string().uuid().optional(),
   notes: z.string().trim().max(500).optional(),

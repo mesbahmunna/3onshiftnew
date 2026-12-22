@@ -231,35 +231,50 @@ export type Database = {
       }
       callback_requests: {
         Row: {
+          auto_resolved: boolean
           call_id: string | null
           created_at: string
           customer_name: string
           customer_phone: string
+          enquiry_type: string
           id: string
           reason: string
+          resolution_note: string
+          resolved_at: string | null
+          resolved_by: string | null
           restaurant_id: string
           status: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          auto_resolved?: boolean
           call_id?: string | null
           created_at?: string
           customer_name?: string
           customer_phone: string
+          enquiry_type?: string
           id?: string
           reason: string
+          resolution_note?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
           restaurant_id: string
           status?: string
           updated_at?: string
         }
         Update: {
+          auto_resolved?: boolean
           call_id?: string | null
           created_at?: string
           customer_name?: string
           customer_phone?: string
+          enquiry_type?: string
           id?: string
           reason?: string
+          resolution_note?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
           restaurant_id?: string
           status?: string
           updated_at?: string

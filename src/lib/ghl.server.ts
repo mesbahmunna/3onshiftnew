@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { extractAutoEnquiryReason, inferEnquiryType } from "@/lib/enquiry-rules";
 import { resolveGhlOrderItems } from "@/lib/ghl-menu-match";
 import { dispatchOrderCreatedToGhl, emitGhlEvent } from "@/lib/ghl-outbound.server";
 import {
@@ -823,7 +824,9 @@ export async function createGhlCallback(restaurant: Restaurant, rawBody: unknown
       customer_name: details.name,
       customer_phone: details.phone,
       reason: parsed.reason.trim(),
+      enquiry_type: inferEnquiryType(parsed.reason),
       status: "new",
+      auto_resolved: false,
     })
     .select("id")
     .single();
@@ -942,12 +945,57 @@ export async function recordGhlCallLog(restaurant: Restaurant, rawBody: unknown)
     }
   }
 
+  await maybeCaptureGeneralEnquiry(savedCallId);
+
   return {
     ok: true,
     call_id: savedCallId,
     updated,
     has_recording: hasRecording,
   };
+}
+
+/**
+ * Records a standalone Q&A interaction (e.g. opening hours, dish availability) as a solved
+ * or unsolved enquiry when a call/chat produced no order, reservation, or callback request.
+ */
+async function maybeCaptureGeneralEnquiry(callId: string): Promise<void> {
+  try {
+    const { data: call } = await supabaseAdmin
+      .from("calls")
+      .select("id, restaurant_id, direction, customer_phone, summary, transcript, outcome")
+      .eq("id", callId)
+      .maybeSingle();
+    if (!call || call.direction === "test") return;
+
+    const reason = extractAutoEnquiryReason({
+      summary: call.summary,
+      transcript: call.transcript,
+    });
+    if (!reason) return;
+
+    const [orderRes, resRes, cbRes] = await Promise.all([
+      supabaseAdmin.from("orders").select("id").eq("call_id", call.id).limit(1),
+      supabaseAdmin.from("reservations").select("id").eq("call_id", call.id).limit(1),
+      supabaseAdmin.from("callback_requests").select("id").eq("call_id", call.id).limit(1),
+    ]);
+    if (orderRes.data?.length || resRes.data?.length || cbRes.data?.length) return;
+
+    const solved = call.outcome === "completed";
+    await supabaseAdmin.from("callback_requests").insert({
+      restaurant_id: call.restaurant_id,
+      call_id: call.id,
+      customer_name: "",
+      customer_phone: call.customer_phone ?? "",
+      reason,
+      enquiry_type: inferEnquiryType(reason),
+      status: solved ? "closed" : "new",
+      auto_resolved: solved,
+      resolved_at: solved ? new Date().toISOString() : null,
+    });
+  } catch (err) {
+    console.error("Auto enquiry capture skipped:", err instanceof Error ? err.message : err);
+  }
 }
 
 /**
@@ -1039,6 +1087,8 @@ export async function syncCallFromGhlRest(
         .update({ last_sync_at: new Date().toISOString(), last_sync_error: null })
         .eq("restaurant_id", call.restaurant_id);
 
+      await maybeCaptureGeneralEnquiry(call.id);
+
       return {
         synced: true,
         hasTranscript: Boolean(chat.transcript),
@@ -1106,6 +1156,8 @@ export async function syncCallFromGhlRest(
       .from("restaurant_ghl_integrations")
       .update({ last_sync_at: new Date().toISOString(), last_sync_error: null })
       .eq("restaurant_id", call.restaurant_id);
+
+    await maybeCaptureGeneralEnquiry(call.id);
 
     return {
       synced: true,

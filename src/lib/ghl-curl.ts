@@ -571,7 +571,7 @@ export function buildGhlAgentSystemPrompt(options: {
 4. Before calling \`create_reservation\`:
    - Check open slots first with \`check_availability\` (\`mode: "reservation"\`).
    - Confirm date, time, party size, guest name, and phone number, then call \`create_reservation\` with \`"channel": "${channel}"\`.
-5. For serious food allergies, dietary safety guarantees, catering inquiries, or requests to speak with staff or a manager, do not guess—collect the customer's phone number and reason and call \`request_callback\` with \`"channel": "${channel}"\`.`,
+5. For serious food allergies, dietary safety guarantees, catering inquiries, closed-hour or payment-link issues, or requests to speak with the owner, manager, or staff, do not guess—collect the customer's name, phone number, and clear reason and call \`request_callback\` with \`"channel": "${channel}"\`.`,
   ];
 
   if (notes) {

@@ -169,11 +169,15 @@ export async function createPublicWidgetBooking(input: {
   partySize: number;
   customerName: string;
   customerPhone: string;
-  customerEmail?: string | undefined;
+  customerEmail: string;
   customAnswer?: string | undefined;
   seatingAreaId?: string | undefined;
   notes?: string | undefined;
 }) {
+  const customerEmail = input.customerEmail?.trim() ?? "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+    throw new Error("Please enter a valid email address.");
+  }
   const restaurant = await getPublicWidgetRestaurant(input.slug);
   if (!restaurant) throw new Error("Restaurant not found");
   if (!restaurant.reservations_enabled || (Boolean(input.callId) && restaurant.ai_paused)) {
@@ -249,7 +253,7 @@ export async function createPublicWidgetBooking(input: {
       call_id: validCallId,
       customer_name: input.customerName.trim(),
       customer_phone: input.customerPhone.trim(),
-      customer_email: input.customerEmail?.trim() ?? "",
+      customer_email: customerEmail,
       custom_answer: input.customAnswer?.trim() ?? "",
       seating_area_id: restaurant.reservation_seating_enabled
         ? (input.seatingAreaId ?? null)
@@ -282,7 +286,7 @@ export async function createPublicWidgetBooking(input: {
     reservationStart: reservation.reservation_start,
     partySize: reservation.party_size,
     customerName: reservation.customer_name,
-    customerEmail: input.customerEmail,
+    customerEmail,
     notes: input.notes ?? "",
     seatingArea: seatingAreaName ?? "",
     managementToken,
@@ -295,7 +299,7 @@ export async function createPublicWidgetBooking(input: {
     status: reservation.status,
     customer_name: reservation.customer_name,
     customer_phone: input.customerPhone.trim(),
-    customer_email: input.customerEmail?.trim() ?? "",
+    customer_email: customerEmail,
     reservation_start: reservation.reservation_start,
     party_size: reservation.party_size,
   });

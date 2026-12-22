@@ -714,18 +714,13 @@ export function BookingFlowCard({
 
           <div className="space-y-1.5">
             <Label htmlFor="booking-email" className="text-xs font-semibold">
-              Your Email{" "}
-              {info.guestEmailRequired ? (
-                <span className="text-destructive">*</span>
-              ) : (
-                <span className="font-normal text-muted-foreground">(optional)</span>
-              )}
+              Your Email <span className="text-destructive">*</span>
             </Label>
             <Input
               id="booking-email"
               type="email"
               maxLength={200}
-              required={info.guestEmailRequired}
+              required
               value={customerEmail}
               onChange={(e) => setCustomerEmail(e.target.value)}
               placeholder="e.g. name@example.com.au"

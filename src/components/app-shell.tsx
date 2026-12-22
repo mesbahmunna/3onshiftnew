@@ -2,13 +2,13 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Bell,
   BookOpen,
   CalendarDays,
   ClipboardList,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquareText,
   PhoneCall,
   Settings,
   ShieldCheck,
@@ -33,7 +33,7 @@ const navigation = [
   { to: "/reservations", label: "Reservations", icon: CalendarDays },
   { to: "/menu", label: "Menu", icon: BookOpen },
   { to: "/calls", label: "Call history", icon: PhoneCall },
-  { to: "/notifications", label: "Notifications", icon: Bell },
+  { to: "/enquiries", label: "Enquiries", icon: MessageSquareText },
   { to: "/finance", label: "Finance", icon: Wallet },
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;

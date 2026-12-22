@@ -812,13 +812,17 @@ function ReservationsList({
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="reservation-email">Email (optional)</Label>
+                <Label htmlFor="reservation-email">
+                  Email <span className="text-destructive">*</span>
+                </Label>
                 <Input
                   id="reservation-email"
+                  required
                   type="email"
                   maxLength={200}
                   value={form.customerEmail}
                   onChange={(e) => setForm({ ...form, customerEmail: e.target.value })}
+                  placeholder="guest@example.com.au"
                 />
               </div>
             </div>

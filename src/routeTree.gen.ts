@@ -53,6 +53,7 @@ import { Route as CountrySolutionsTableReservationsRouteImport } from './routes/
 import { Route as CountrySolutionsWebsiteWidgetRouteImport } from './routes/$country/solutions/website-widget'
 import { Route as AuthenticatedWorkspaceCallsRouteImport } from './routes/_authenticated/_workspace/calls'
 import { Route as AuthenticatedWorkspaceDashboardRouteImport } from './routes/_authenticated/_workspace/dashboard'
+import { Route as AuthenticatedWorkspaceEnquiriesRouteImport } from './routes/_authenticated/_workspace/enquiries'
 import { Route as AuthenticatedWorkspaceFinanceRouteImport } from './routes/_authenticated/_workspace/finance'
 import { Route as AuthenticatedWorkspaceMenuRouteImport } from './routes/_authenticated/_workspace/menu'
 import { Route as AuthenticatedWorkspaceNotificationsRouteImport } from './routes/_authenticated/_workspace/notifications'
@@ -320,6 +321,12 @@ const AuthenticatedWorkspaceDashboardRoute =
     path: '/dashboard',
     getParentRoute: () => AuthenticatedWorkspaceRouteRoute,
   } as any)
+const AuthenticatedWorkspaceEnquiriesRoute =
+  AuthenticatedWorkspaceEnquiriesRouteImport.update({
+    id: '/enquiries',
+    path: '/enquiries',
+    getParentRoute: () => AuthenticatedWorkspaceRouteRoute,
+  } as any)
 const AuthenticatedWorkspaceFinanceRoute =
   AuthenticatedWorkspaceFinanceRouteImport.update({
     id: '/finance',
@@ -580,6 +587,7 @@ export interface FileRoutesByFullPath {
   '/$country/solutions/website-widget': typeof CountrySolutionsWebsiteWidgetRoute
   '/calls': typeof AuthenticatedWorkspaceCallsRoute
   '/dashboard': typeof AuthenticatedWorkspaceDashboardRoute
+  '/enquiries': typeof AuthenticatedWorkspaceEnquiriesRoute
   '/finance': typeof AuthenticatedWorkspaceFinanceRoute
   '/menu': typeof AuthenticatedWorkspaceMenuRoute
   '/notifications': typeof AuthenticatedWorkspaceNotificationsRoute
@@ -660,6 +668,7 @@ export interface FileRoutesByTo {
   '/$country/solutions/website-widget': typeof CountrySolutionsWebsiteWidgetRoute
   '/calls': typeof AuthenticatedWorkspaceCallsRoute
   '/dashboard': typeof AuthenticatedWorkspaceDashboardRoute
+  '/enquiries': typeof AuthenticatedWorkspaceEnquiriesRoute
   '/finance': typeof AuthenticatedWorkspaceFinanceRoute
   '/menu': typeof AuthenticatedWorkspaceMenuRoute
   '/notifications': typeof AuthenticatedWorkspaceNotificationsRoute
@@ -745,6 +754,7 @@ export interface FileRoutesById {
   '/$country/solutions/website-widget': typeof CountrySolutionsWebsiteWidgetRoute
   '/_authenticated/_workspace/calls': typeof AuthenticatedWorkspaceCallsRoute
   '/_authenticated/_workspace/dashboard': typeof AuthenticatedWorkspaceDashboardRoute
+  '/_authenticated/_workspace/enquiries': typeof AuthenticatedWorkspaceEnquiriesRoute
   '/_authenticated/_workspace/finance': typeof AuthenticatedWorkspaceFinanceRoute
   '/_authenticated/_workspace/menu': typeof AuthenticatedWorkspaceMenuRoute
   '/_authenticated/_workspace/notifications': typeof AuthenticatedWorkspaceNotificationsRoute
@@ -829,6 +839,7 @@ export interface FileRouteTypes {
     | '/$country/solutions/website-widget'
     | '/calls'
     | '/dashboard'
+    | '/enquiries'
     | '/finance'
     | '/menu'
     | '/notifications'
@@ -909,6 +920,7 @@ export interface FileRouteTypes {
     | '/$country/solutions/website-widget'
     | '/calls'
     | '/dashboard'
+    | '/enquiries'
     | '/finance'
     | '/menu'
     | '/notifications'
@@ -993,6 +1005,7 @@ export interface FileRouteTypes {
     | '/$country/solutions/website-widget'
     | '/_authenticated/_workspace/calls'
     | '/_authenticated/_workspace/dashboard'
+    | '/_authenticated/_workspace/enquiries'
     | '/_authenticated/_workspace/finance'
     | '/_authenticated/_workspace/menu'
     | '/_authenticated/_workspace/notifications'
@@ -1393,6 +1406,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWorkspaceDashboardRouteImport
       parentRoute: typeof AuthenticatedWorkspaceRouteRoute
     }
+    '/_authenticated/_workspace/enquiries': {
+      id: '/_authenticated/_workspace/enquiries'
+      path: '/enquiries'
+      fullPath: '/enquiries'
+      preLoaderRoute: typeof AuthenticatedWorkspaceEnquiriesRouteImport
+      parentRoute: typeof AuthenticatedWorkspaceRouteRoute
+    }
     '/_authenticated/_workspace/finance': {
       id: '/_authenticated/_workspace/finance'
       path: '/finance'
@@ -1699,6 +1719,7 @@ const CountryRouteRouteWithChildren = CountryRouteRoute._addFileChildren(
 interface AuthenticatedWorkspaceRouteRouteChildren {
   AuthenticatedWorkspaceCallsRoute: typeof AuthenticatedWorkspaceCallsRoute
   AuthenticatedWorkspaceDashboardRoute: typeof AuthenticatedWorkspaceDashboardRoute
+  AuthenticatedWorkspaceEnquiriesRoute: typeof AuthenticatedWorkspaceEnquiriesRoute
   AuthenticatedWorkspaceFinanceRoute: typeof AuthenticatedWorkspaceFinanceRoute
   AuthenticatedWorkspaceMenuRoute: typeof AuthenticatedWorkspaceMenuRoute
   AuthenticatedWorkspaceNotificationsRoute: typeof AuthenticatedWorkspaceNotificationsRoute
@@ -1713,6 +1734,7 @@ const AuthenticatedWorkspaceRouteRouteChildren: AuthenticatedWorkspaceRouteRoute
   {
     AuthenticatedWorkspaceCallsRoute: AuthenticatedWorkspaceCallsRoute,
     AuthenticatedWorkspaceDashboardRoute: AuthenticatedWorkspaceDashboardRoute,
+    AuthenticatedWorkspaceEnquiriesRoute: AuthenticatedWorkspaceEnquiriesRoute,
     AuthenticatedWorkspaceFinanceRoute: AuthenticatedWorkspaceFinanceRoute,
     AuthenticatedWorkspaceMenuRoute: AuthenticatedWorkspaceMenuRoute,
     AuthenticatedWorkspaceNotificationsRoute:
