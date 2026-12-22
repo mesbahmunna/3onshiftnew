@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
+import {
+  CalendarDays,
+  CalendarPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  LoaderCircle,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,6 +53,75 @@ function toYyyyMmDd(date: Date): string {
 
 const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
 
+export function BookingStepIndicator({
+  step,
+  accentColor,
+  accentText,
+  thirdLabel = "Confirmed",
+}: {
+  step: 1 | 2 | 3;
+  accentColor?: string | undefined;
+  accentText?: string | undefined;
+  thirdLabel?: string | undefined;
+}) {
+  const useCustomAccent = Boolean(accentColor && accentColor !== "#0f172a");
+  const activeBg = useCustomAccent ? accentColor : "#0d1424";
+  const activeFg = useCustomAccent ? accentText || "#ffffff" : "#ffffff";
+  const steps: Array<{ num: 1 | 2 | 3; label: string }> = [
+    { num: 1, label: "Date" },
+    { num: 2, label: "Details" },
+    { num: 3, label: thirdLabel },
+  ];
+
+  return (
+    <nav aria-label="Booking steps" className="mb-4 flex items-center justify-between gap-2 px-1">
+      {steps.map((item, idx) => {
+        const isDone = step > item.num || (step === 3 && item.num === 3);
+        const isCurrent = step === item.num;
+        return (
+          <div key={item.num} className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className={cn(
+                  "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors",
+                  isCurrent || isDone ? "shadow-xs" : "border bg-muted/60 text-muted-foreground",
+                )}
+                style={
+                  isCurrent || isDone ? { backgroundColor: activeBg, color: activeFg } : undefined
+                }
+              >
+                {isDone && !isCurrent ? (
+                  <Check className="size-3.5" />
+                ) : isCurrent && step === 3 ? (
+                  <Check className="size-3.5" />
+                ) : (
+                  item.num
+                )}
+              </span>
+              <span
+                className={cn(
+                  "truncate text-xs font-semibold",
+                  isCurrent || isDone ? "text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {item.label}
+              </span>
+            </div>
+            {idx < steps.length - 1 && (
+              <div
+                className={cn(
+                  "h-px flex-1 transition-colors",
+                  step > item.num ? "bg-foreground/35" : "bg-border",
+                )}
+              />
+            )}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
 export function ReservationCalendarActions({
   restaurantName,
   reservation,
@@ -80,9 +156,9 @@ export function ReservationCalendarActions({
   }
 
   return (
-    <div className="flex flex-wrap gap-1.5 pt-1">
+    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
       {reservation.managementToken && (
-        <Button asChild variant="outline" size="sm">
+        <Button asChild variant="outline" size="sm" className="h-8 rounded-lg px-3 text-xs">
           <a
             href={`/booking-manage?token=${encodeURIComponent(reservation.managementToken)}`}
             target="_blank"
@@ -97,10 +173,10 @@ export function ReservationCalendarActions({
         type="button"
         variant="outline"
         size="sm"
-        className="h-7 rounded-lg px-2.5 text-[11px]"
+        className="h-8 rounded-lg px-3 text-xs"
       >
         <a href={googleUrl} target="_blank" rel="noreferrer">
-          <CalendarPlus className="size-3" /> Google Calendar
+          <CalendarPlus className="size-3.5" /> Google Calendar
         </a>
       </Button>
       <Button
@@ -108,7 +184,7 @@ export function ReservationCalendarActions({
         variant="outline"
         size="sm"
         onClick={downloadIcs}
-        className="h-7 rounded-lg px-2.5 text-[11px]"
+        className="h-8 rounded-lg px-3 text-xs"
       >
         Download .ics
       </Button>
@@ -158,6 +234,7 @@ export function BookingFlowCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ty, tm, td, info.advanceDays, info.closedDays, info.specialDates]);
 
+  const [step, setStep] = useState<1 | 2>(1);
   const [viewMonth, setViewMonth] = useState(
     () => new Date(initialDate.getFullYear(), initialDate.getMonth(), 1),
   );
@@ -306,106 +383,203 @@ export function BookingFlowCard({
       viewMonth.getMonth() < maxDate.getMonth());
 
   const selectedYmd = toYyyyMmDd(selectedDate);
+  const selectedDateLabel = selectedDate.toLocaleDateString("en-AU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const buttonStyle =
+    accentColor && accentColor !== "#0f172a"
+      ? { backgroundColor: accentColor, color: accentText }
+      : { backgroundColor: "#0d1424", color: "#ffffff" };
+  const thirdStepLabel = info.requiresApproval ? "Submitted" : "Confirmed";
 
-  return (
-    <div className={cn("grid gap-6 md:grid-cols-[minmax(0,350px)_minmax(0,1fr)]", className)}>
-      {/* Left: SELECT DATE Calendar Card */}
-      <div className="rounded-2xl border bg-card p-4 shadow-sm">
-        <div className="rounded-xl bg-[#0d1424] px-4 py-3 text-white">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
-            SELECT DATE
-          </p>
-          <p className="mt-0.5 text-xl font-bold tracking-tight">{monthLabel}</p>
-        </div>
+  if (step === 1) {
+    return (
+      <div className={cn("w-full", className)}>
+        <BookingStepIndicator
+          step={1}
+          accentColor={accentColor}
+          accentText={accentText}
+          thirdLabel={thirdStepLabel}
+        />
 
-        <div className="mt-4 flex items-center justify-between gap-2 px-1">
-          <button
-            type="button"
-            disabled={!canGoPrevMonth}
-            onClick={() =>
-              setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1))
-            }
-            aria-label="Previous month"
-            className="flex size-8 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-          <span className="text-sm font-bold text-foreground">{monthLabel}</span>
-          <button
-            type="button"
-            disabled={!canGoNextMonth}
-            onClick={() =>
-              setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1))
-            }
-            aria-label="Next month"
-            className="flex size-8 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ChevronRight className="size-4" />
-          </button>
-        </div>
-
-        <div className="mt-4 grid grid-cols-7 gap-1.5 text-center">
-          {WEEKDAYS.map((day) => (
-            <div key={day} className="py-1 text-[11px] font-semibold text-muted-foreground">
-              {day}
+        {/* Step 1: SELECT DATE Calendar Card */}
+        <div className="flex min-h-[460px] flex-col justify-between rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+          <div>
+            <div className="rounded-xl bg-[#0d1424] px-4 py-3 text-white">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
+                SELECT DATE
+              </p>
+              <p className="mt-0.5 text-xl font-bold tracking-tight">{monthLabel}</p>
             </div>
-          ))}
 
-          {calendarDays.map(({ date, inCurrentMonth }) => {
-            const ymd = toYyyyMmDd(date);
-            const disabled = !inCurrentMonth || isDateDisabled(date);
-            const isSelected = inCurrentMonth && ymd === selectedYmd;
-
-            if (!inCurrentMonth) {
-              return (
-                <div
-                  key={ymd}
-                  className="flex h-10 items-center justify-center text-xs text-muted-foreground/35"
-                >
-                  {date.getDate()}
-                </div>
-              );
-            }
-
-            return (
+            <div className="mt-4 flex items-center justify-between gap-2 px-1">
               <button
-                key={ymd}
                 type="button"
-                disabled={disabled}
-                onClick={() => handleSelectDate(date)}
-                aria-label={ymd}
-                aria-pressed={isSelected}
-                className={cn(
-                  "flex h-10 items-center justify-center rounded-lg text-sm transition-colors",
-                  isSelected
-                    ? "bg-[#0d1424] font-bold text-white shadow-sm"
-                    : disabled
-                      ? "cursor-not-allowed text-muted-foreground/45 line-through"
-                      : "bg-muted/50 font-semibold text-foreground hover:bg-muted",
-                )}
+                disabled={!canGoPrevMonth}
+                onClick={() =>
+                  setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1))
+                }
+                aria-label="Previous month"
+                className="flex size-8 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {date.getDate()}
+                <ChevronLeft className="size-4" />
               </button>
-            );
-          })}
+              <span className="text-sm font-bold text-foreground">{monthLabel}</span>
+              <button
+                type="button"
+                disabled={!canGoNextMonth}
+                onClick={() =>
+                  setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1))
+                }
+                aria-label="Next month"
+                className="flex size-8 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="size-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-7 gap-1.5 text-center">
+              {WEEKDAYS.map((day) => (
+                <div key={day} className="py-1 text-[11px] font-semibold text-muted-foreground">
+                  {day}
+                </div>
+              ))}
+
+              {calendarDays.map(({ date, inCurrentMonth }) => {
+                const ymd = toYyyyMmDd(date);
+                const disabled = !inCurrentMonth || isDateDisabled(date);
+                const isSelected = inCurrentMonth && ymd === selectedYmd;
+
+                if (!inCurrentMonth) {
+                  return (
+                    <div
+                      key={ymd}
+                      className="flex h-10 items-center justify-center text-xs text-muted-foreground/35"
+                    >
+                      {date.getDate()}
+                    </div>
+                  );
+                }
+
+                return (
+                  <button
+                    key={ymd}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => handleSelectDate(date)}
+                    aria-label={ymd}
+                    aria-pressed={isSelected}
+                    className={cn(
+                      "flex h-10 items-center justify-center rounded-lg text-sm transition-colors",
+                      isSelected
+                        ? "bg-[#0d1424] font-bold text-white shadow-sm"
+                        : disabled
+                          ? "cursor-not-allowed text-muted-foreground/45 line-through"
+                          : "bg-muted/50 font-semibold text-foreground hover:bg-muted",
+                    )}
+                  >
+                    {date.getDate()}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-5 space-y-3 border-t pt-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Selected date</span>
+              <span className="font-semibold text-foreground">{selectedDateLabel}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              {onCancel && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onCancel}
+                  className="h-11 rounded-xl px-4 text-sm font-semibold"
+                >
+                  Cancel
+                </Button>
+              )}
+              <Button
+                type="button"
+                disabled={isDateDisabled(selectedDate)}
+                onClick={() => {
+                  setBookingError(null);
+                  setStep(2);
+                }}
+                className="h-11 flex-1 rounded-xl text-sm font-semibold"
+                style={buttonStyle}
+              >
+                Continue
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
+    );
+  }
 
-      {/* Right: Reserve a Table Form Card */}
-      <form onSubmit={submitBooking} className="rounded-2xl border bg-card p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between gap-2">
+  return (
+    <div className={cn("w-full", className)}>
+      <BookingStepIndicator
+        step={2}
+        accentColor={accentColor}
+        accentText={accentText}
+        thirdLabel={thirdStepLabel}
+      />
+
+      {/* Step 2: Reserve a Table Form Card */}
+      <form
+        onSubmit={submitBooking}
+        className="min-h-[460px] rounded-2xl border bg-card p-5 shadow-sm"
+      >
+        <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="font-sans text-xl font-bold tracking-tight text-foreground">
             Reserve a Table
           </h2>
-          {onCancel && (
+          <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={onCancel}
-              className="text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setBookingError(null);
+                setStep(1);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
             >
-              Cancel
+              <ChevronLeft className="size-3.5" />
+              Back
             </button>
-          )}
+            {onCancel && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border bg-muted/35 px-3 py-2 text-xs">
+          <span className="flex items-center gap-2 font-medium text-foreground">
+            <CalendarDays className="size-3.5 text-muted-foreground" />
+            {selectedDateLabel}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setBookingError(null);
+              setStep(1);
+            }}
+            className="font-semibold text-primary hover:underline"
+          >
+            Change date
+          </button>
         </div>
 
         <div className="space-y-4">
@@ -461,6 +635,20 @@ export function BookingFlowCard({
               </select>
             </div>
           </div>
+
+          {!loadingSlots && slots.length === 0 && (
+            <p className="text-xs text-muted-foreground">
+              No times available for {partySize} {partySize === 1 ? "guest" : "guests"} on{" "}
+              {selectedDateLabel}.{" "}
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="font-semibold text-primary hover:underline"
+              >
+                Pick another date
+              </button>
+            </p>
+          )}
 
           {Boolean(info.seatingAreas?.length) && (
             <div className="space-y-1.5">
@@ -575,11 +763,7 @@ export function BookingFlowCard({
             type="submit"
             disabled={submitting || loadingSlots}
             className="h-11 w-full rounded-xl text-sm font-semibold"
-            style={
-              accentColor && accentColor !== "#0f172a"
-                ? { backgroundColor: accentColor, color: accentText }
-                : { backgroundColor: "#0d1424", color: "#ffffff" }
-            }
+            style={buttonStyle}
           >
             {submitting && <LoaderCircle className="size-4 animate-spin" />}
             {info.requiresApproval ? "Request Table Reservation" : "Confirm Table Reservation"}

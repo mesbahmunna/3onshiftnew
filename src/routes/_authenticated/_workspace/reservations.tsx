@@ -374,6 +374,17 @@ function ReservationsList({
             {label}
           </button>
         ))}
+
+        <Button
+          type="button"
+          size="sm"
+          className="ml-auto h-9 bg-sidebar text-sidebar-foreground hover:bg-sidebar/90"
+          onClick={openNewDialog}
+          disabled={!reservationGate.allowed}
+        >
+          <Plus className="size-4" />
+          Add New Booking
+        </Button>
       </div>
 
       {mainTab === "special_dates" ? (
@@ -530,17 +541,6 @@ function ReservationsList({
                 Clear
               </Button>
             </div>
-
-            <Button
-              type="button"
-              size="sm"
-              className="ml-auto h-9 bg-sidebar text-sidebar-foreground hover:bg-sidebar/90"
-              onClick={openNewDialog}
-              disabled={!reservationGate.allowed}
-            >
-              <Plus className="size-4" />
-              Add New Booking
-            </Button>
           </form>
 
           {/* 5 KPI Summary Cards */}

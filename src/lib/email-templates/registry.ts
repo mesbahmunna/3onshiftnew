@@ -1,13 +1,17 @@
-import type { ComponentType } from 'react'
-import { template as teamAlertTemplate } from './team-alert'
+import type { ComponentType } from "react";
+import { template as guestBookingTemplate } from "./guest-booking";
+import { template as teamAlertTemplate } from "./team-alert";
 
 export interface TemplateEntry {
-  component: ComponentType<any>
-  subject: string | ((data: Record<string, any>) => string)
-  displayName?: string
-  previewData?: Record<string, any>
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  component: ComponentType<any>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  subject: string | ((data: Record<string, any>) => string);
+  displayName?: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  previewData?: Record<string, any>;
   /** Fixed recipient — overrides caller-provided recipientEmail when set. */
-  to?: string
+  to?: string;
 }
 
 /**
@@ -19,5 +23,6 @@ export interface TemplateEntry {
  *   // then add to TEMPLATES: 'welcome': welcomeTemplate
  */
 export const TEMPLATES: Record<string, TemplateEntry> = {
-  'team-alert': teamAlertTemplate,
-}
+  "team-alert": teamAlertTemplate,
+  "guest-booking": guestBookingTemplate,
+};

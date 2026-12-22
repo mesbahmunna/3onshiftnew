@@ -195,6 +195,7 @@ const RESERVATION_STATUS: Record<string, string> = {
   pending: "Waiting for your answer",
   confirmed: "Confirmed",
   cancelled: "Cancelled",
+  rejected: "Rejected",
   arrived: "Arrived",
   completed: "Completed",
   no_show: "No-show",

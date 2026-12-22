@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getManagedBooking, changeManagedBooking } from "@/lib/reservation-management.functions";
+import { BOOKING_TOKEN_PATTERN } from "@/lib/reservation-rules";
 import { formatDateTime } from "@/lib/format";
 import { zonedDateTimeToUtc, todayYmdInTimezone } from "@/lib/restaurant-rules";
 
@@ -36,7 +37,7 @@ function ManageBooking() {
   const query = useQuery({
     queryKey: ["managed-booking", token],
     queryFn: () => {
-      if (!/^[a-f0-9]{64}$/.test(token))
+      if (!BOOKING_TOKEN_PATTERN.test(token))
         throw new Error(
           "This booking link is invalid or has expired. Please contact the restaurant.",
         );

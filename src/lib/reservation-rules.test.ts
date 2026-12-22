@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOOKING_TOKEN_PATTERN,
   bookingHoursForDate,
   canGuestChangeBooking,
   filterReservations,
@@ -243,5 +244,17 @@ describe("advanced booking rules", () => {
       cancelled: 1,
       rejected: 0,
     });
+  });
+
+  it("validates both compact 22-char and legacy 64-char hex booking tokens", () => {
+    expect(BOOKING_TOKEN_PATTERN.test("32q8UHw6VOgpZaHwNWI62A")).toBe(true);
+    expect(
+      BOOKING_TOKEN_PATTERN.test(
+        "235be84c4fc6d9ef4d18334a2a3641adc23ca55c8b1e4e8d88ec176fd56f5ba2",
+      ),
+    ).toBe(true);
+    expect(BOOKING_TOKEN_PATTERN.test("4d45486349d18a2595f88afe1a6f95a9014735a090c8238a9170")).toBe(
+      false,
+    );
   });
 });

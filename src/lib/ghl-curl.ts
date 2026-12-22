@@ -549,7 +549,7 @@ export function buildGhlAgentSystemPrompt(options: {
       ? [
           `CHANNEL STYLE (WEB CHAT):`,
           `- Keep replies concise, friendly, and easy to scan in a chat bubble (short paragraphs or bullet points).`,
-          `- When an action returns a payment link or booking management link, print the full link clearly in your reply.`,
+          `- When an action returns \`payment_url\` or \`manage_url\`, copy the exact URL character-for-character into your reply or button—never shorten, regenerate, or guess any characters in the token. If no URL is returned, do not invent one.`,
         ].join("\n")
       : [
           `CHANNEL STYLE (${channel === "web_call" ? "WEB VOICE CALL" : "PHONE VOICE CALL"}):`,

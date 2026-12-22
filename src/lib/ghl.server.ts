@@ -753,6 +753,20 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
     ? `${PHONE_PUBLIC_ORIGIN}/booking-manage?token=${encodeURIComponent(token)}`
     : null;
 
+  const { sendGuestBookingEmail } = await import("@/lib/reservation-guest-email.server");
+  await sendGuestBookingEmail({
+    reservationId: reservation.id,
+    reservationNumber: reservation.reservation_number,
+    status: reservation.status,
+    reservationStart: reservation.reservation_start,
+    partySize: reservation.party_size,
+    customerName: reservation.customer_name,
+    customerEmail: reservation.customer_email,
+    notes: reservation.notes,
+    managementToken: token,
+    restaurant,
+  });
+
   await emitGhlEvent(restaurant.id, "reservation.created", {
     reservation_id: reservation.id,
     reservation_number: reservation.reservation_number,
@@ -766,6 +780,11 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
     manage_url: manageUrl,
   });
 
+  const message =
+    reservation.status === "pending"
+      ? `Reservation request ${reservation.reservation_number} is saved and awaiting restaurant approval.${manageUrl ? ` Exact manage_url (copy verbatim, do not alter): ${manageUrl}` : ""}`
+      : `Reservation ${reservation.reservation_number} is confirmed.${manageUrl ? ` Exact manage_url (copy verbatim, do not alter): ${manageUrl}` : ""}`;
+
   return {
     ok: true,
     reservation_id: reservation.id,
@@ -775,6 +794,7 @@ export async function createGhlReservation(restaurant: Restaurant, rawBody: unkn
     reservation_start: reservation.reservation_start,
     party_size: reservation.party_size,
     manage_url: manageUrl,
+    message,
   };
 }
 

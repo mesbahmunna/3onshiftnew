@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { BOOKING_TOKEN_PATTERN } from "./reservation-rules";
 
-const tokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
+const tokenSchema = z.string().regex(BOOKING_TOKEN_PATTERN);
 export const getManagedBooking = createServerFn({ method: "POST" })
   .inputValidator(z.object({ token: tokenSchema }))
   .handler(async ({ data }) => {
@@ -121,10 +122,39 @@ export const changeManagedBooking = createServerFn({ method: "POST" })
       .eq("status", booking.status)
       .eq("reservation_start", booking.reservation_start)
       .select(
-        "id, reservation_number, status, reservation_start, customer_name, customer_phone, party_size",
+        "id, reservation_number, status, reservation_start, customer_name, customer_phone, customer_email, party_size, notes, source",
       )
       .single();
     if (error) throw new Error(error.message);
+
+    if (updated.customer_email.trim()) {
+      const { data: rest } = await supabaseAdmin
+        .from("restaurants")
+        .select("name, phone, timezone, address_line1, suburb, state")
+        .eq("id", booking.restaurant_id)
+        .maybeSingle();
+      if (rest) {
+        const { sendGuestBookingEmail } = await import("@/lib/reservation-guest-email.server");
+        await sendGuestBookingEmail({
+          reservationId: updated.id,
+          reservationNumber: updated.reservation_number,
+          status:
+            data.action === "cancel"
+              ? "cancelled"
+              : updated.status === "pending"
+                ? "pending"
+                : "rescheduled",
+          reservationStart: updated.reservation_start,
+          partySize: updated.party_size,
+          customerName: updated.customer_name,
+          customerEmail: updated.customer_email,
+          notes: updated.notes,
+          managementToken: data.action === "cancel" ? undefined : data.token,
+          source: updated.source,
+          restaurant: rest,
+        });
+      }
+    }
 
     const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
     await emitGhlEvent(booking.restaurant_id, "reservation.status_changed", {

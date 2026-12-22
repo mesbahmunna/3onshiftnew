@@ -89,6 +89,9 @@ export function staffStatusSources(next: string): readonly string[] {
   return STAFF_STATUS_SOURCES[next] ?? [];
 }
 
+/** Accepts both compact 22-char base64url booking tokens and legacy 64-char hex tokens. */
+export const BOOKING_TOKEN_PATTERN = /^([A-Za-z0-9_-]{22}|[a-f0-9]{64})$/;
+
 export type ReservationQuickRange =
   "custom" | "today" | "next_7" | "next_30" | "this_month" | "last_30" | "all_time";
 

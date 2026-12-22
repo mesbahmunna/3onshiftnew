@@ -214,6 +214,26 @@ export const createReservation = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
     if (reservation.source !== "test") {
+      if (reservation.customer_email.trim()) {
+        const { issueBookingToken } = await import("@/lib/reservation-management.server");
+        const { sendGuestBookingEmail } = await import("@/lib/reservation-guest-email.server");
+        const managementToken = restaurant.reservation_self_service_enabled
+          ? await issueBookingToken(reservation.id, reservation.reservation_start)
+          : undefined;
+        await sendGuestBookingEmail({
+          reservationId: reservation.id,
+          reservationNumber: reservation.reservation_number,
+          status: reservation.status,
+          reservationStart: reservation.reservation_start,
+          partySize: reservation.party_size,
+          customerName: reservation.customer_name,
+          customerEmail: reservation.customer_email,
+          notes: reservation.notes,
+          managementToken,
+          source: reservation.source,
+          restaurant,
+        });
+      }
       const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
       await emitGhlEvent(data.restaurantId, "reservation.created", {
         reservation_id: reservation.id,
@@ -442,6 +462,28 @@ export const updateReservationDetails = createServerFn({ method: "POST" })
       .select("*")
       .single();
     if (updateError) throw new Error(updateError.message);
+    if ((timeChanged || partyChanged) && updated.customer_email.trim()) {
+      const { issueBookingToken } = await import("@/lib/reservation-management.server");
+      const { sendGuestBookingEmail } = await import("@/lib/reservation-guest-email.server");
+      const managementToken =
+        restaurant.reservation_self_service_enabled &&
+        ["pending", "confirmed"].includes(updated.status)
+          ? await issueBookingToken(updated.id, updated.reservation_start)
+          : undefined;
+      await sendGuestBookingEmail({
+        reservationId: updated.id,
+        reservationNumber: updated.reservation_number,
+        status: "rescheduled",
+        reservationStart: updated.reservation_start,
+        partySize: updated.party_size,
+        customerName: updated.customer_name,
+        customerEmail: updated.customer_email,
+        notes: updated.notes,
+        managementToken,
+        source: updated.source,
+        restaurant,
+      });
+    }
     return updated;
   });
 
@@ -467,6 +509,39 @@ export const updateReservationStatus = createServerFn({ method: "POST" })
     if (!reservation)
       throw new Error("This booking has already changed. Check its latest status and try again.");
     if (reservation.source !== "test") {
+      if (
+        ["confirmed", "rejected", "cancelled"].includes(reservation.status) &&
+        reservation.customer_email.trim()
+      ) {
+        const { data: rest } = await context.supabase
+          .from("restaurants")
+          .select(
+            "name, phone, timezone, address_line1, suburb, state, reservation_self_service_enabled",
+          )
+          .eq("id", data.restaurantId)
+          .maybeSingle();
+        if (rest) {
+          const { issueBookingToken } = await import("@/lib/reservation-management.server");
+          const { sendGuestBookingEmail } = await import("@/lib/reservation-guest-email.server");
+          const managementToken =
+            rest.reservation_self_service_enabled && reservation.status === "confirmed"
+              ? await issueBookingToken(reservation.id, reservation.reservation_start)
+              : undefined;
+          await sendGuestBookingEmail({
+            reservationId: reservation.id,
+            reservationNumber: reservation.reservation_number,
+            status: reservation.status,
+            reservationStart: reservation.reservation_start,
+            partySize: reservation.party_size,
+            customerName: reservation.customer_name,
+            customerEmail: reservation.customer_email,
+            notes: reservation.notes,
+            managementToken,
+            source: reservation.source,
+            restaurant: rest,
+          });
+        }
+      }
       const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
       await emitGhlEvent(data.restaurantId, "reservation.status_changed", {
         reservation_id: reservation.id,

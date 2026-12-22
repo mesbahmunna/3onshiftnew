@@ -34,7 +34,11 @@ async function digest(value: string): Promise<string> {
 /** Only the database's own announcement carries the pass saved beside the hook address. */
 export async function isTeamEmailHookCaller(token: string | null): Promise<boolean> {
   if (!token) return false;
-  const { data } = await supabaseAdmin.from("internal_hooks").select("token").eq("name", "team_email").maybeSingle();
+  const { data } = await supabaseAdmin
+    .from("internal_hooks")
+    .select("token")
+    .eq("name", "team_email")
+    .maybeSingle();
   if (!data?.token) return false;
   return (await digest(token)) === (await digest(data.token));
 }
@@ -47,7 +51,9 @@ async function loadDetails(payload: TeamEmailPayload, timezone: string): Promise
   if (payload.event.startsWith("order.")) {
     const { data: order } = await supabaseAdmin
       .from("orders")
-      .select("order_number, order_type, status, customer_name, customer_phone, requested_at, delivery_address, delivery_suburb, delivery_postcode, notes, subtotal_cents, delivery_fee_cents, total_cents, payment_status, source")
+      .select(
+        "order_number, order_type, status, customer_name, customer_phone, requested_at, delivery_address, delivery_suburb, delivery_postcode, notes, subtotal_cents, delivery_fee_cents, total_cents, payment_status, source",
+      )
       .eq("id", payload.record_id)
       .eq("restaurant_id", payload.restaurant_id)
       .maybeSingle();
@@ -59,7 +65,8 @@ async function loadDetails(payload: TeamEmailPayload, timezone: string): Promise
         .select("name, quantity, options, notes, line_total_cents")
         .eq("order_id", payload.record_id)
         .order("created_at");
-      if ((items && items.length > 0) || payload.event !== "order.new" || attempt === 3) return orderEmailDetails(order, items ?? [], timezone);
+      if ((items && items.length > 0) || payload.event !== "order.new" || attempt === 3)
+        return orderEmailDetails(order, items ?? [], timezone);
       await pause(700);
     }
     return orderEmailDetails(order, [], timezone);
@@ -67,7 +74,9 @@ async function loadDetails(payload: TeamEmailPayload, timezone: string): Promise
   if (payload.event.startsWith("reservation.")) {
     const { data: booking } = await supabaseAdmin
       .from("reservations")
-      .select("reservation_number, customer_name, customer_phone, customer_email, reservation_start, party_size, notes, custom_answer, status, source")
+      .select(
+        "reservation_number, customer_name, customer_phone, customer_email, reservation_start, party_size, notes, custom_answer, status, source",
+      )
       .eq("id", payload.record_id)
       .eq("restaurant_id", payload.restaurant_id)
       .maybeSingle();
@@ -87,8 +96,15 @@ async function loadDetails(payload: TeamEmailPayload, timezone: string): Promise
 
 async function loadMembers(payload: TeamEmailPayload): Promise<TeamEmailMember[]> {
   const [{ data: roles }, { data: saved }] = await Promise.all([
-    supabaseAdmin.from("user_roles").select("user_id, role").eq("restaurant_id", payload.restaurant_id),
-    supabaseAdmin.from("notification_preferences").select("user_id, event_key, in_app, email, sound").eq("restaurant_id", payload.restaurant_id).eq("event_key", payload.event),
+    supabaseAdmin
+      .from("user_roles")
+      .select("user_id, role")
+      .eq("restaurant_id", payload.restaurant_id),
+    supabaseAdmin
+      .from("notification_preferences")
+      .select("user_id, event_key, in_app, email, sound")
+      .eq("restaurant_id", payload.restaurant_id)
+      .eq("event_key", payload.event),
   ]);
   const byUser = new Map<string, TeamEmailMember>();
   for (const row of roles ?? []) {
@@ -118,11 +134,22 @@ export async function deliverTeamEmail(payload: TeamEmailPayload): Promise<TeamE
   const outcome: TeamEmailOutcome = { sent: 0, failed: 0, skipped: 0 };
   try {
     const [{ data: restaurant }, { data: settings }] = await Promise.all([
-      supabaseAdmin.from("restaurants").select("name, notification_email, timezone").eq("id", payload.restaurant_id).maybeSingle(),
-      supabaseAdmin.from("platform_settings").select("billing_notification_email").eq("id", true).maybeSingle(),
+      supabaseAdmin
+        .from("restaurants")
+        .select("name, notification_email, timezone")
+        .eq("id", payload.restaurant_id)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("platform_settings")
+        .select("billing_notification_email")
+        .eq("id", true)
+        .maybeSingle(),
     ]);
     if (!restaurant) return outcome;
-    const [details, members] = await Promise.all([loadDetails(payload, restaurant.timezone), loadMembers(payload)]);
+    const [details, members] = await Promise.all([
+      loadDetails(payload, restaurant.timezone),
+      loadMembers(payload),
+    ]);
     const recipients = teamEmailRecipients({
       eventKey: payload.event,
       ownersOnly: payload.owners_only,
@@ -130,9 +157,9 @@ export async function deliverTeamEmail(payload: TeamEmailPayload): Promise<TeamE
       inboxEmail: restaurant.notification_email,
       adminEmail: settings?.billing_notification_email ?? null,
     });
-    for (const recipient of recipients) {
-      const button = teamEmailLink(recipient.audience, payload.link);
-      try {
+    const results = await Promise.allSettled(
+      recipients.map(async (recipient) => {
+        const button = teamEmailLink(recipient.audience, payload.link);
         const result = await sendTemplateEmail("team-alert", recipient.to, {
           templateData: {
             restaurantName: restaurant.name,
@@ -148,15 +175,29 @@ export async function deliverTeamEmail(payload: TeamEmailPayload): Promise<TeamE
           },
           idempotencyKey: `team-alert-${payload.event_id}-${recipient.key}`,
         });
-        if (result.sent) outcome.sent += 1;
+        return { recipient, result };
+      }),
+    );
+
+    for (const item of results) {
+      if (item.status === "fulfilled") {
+        if (item.value.result.sent) outcome.sent += 1;
         else outcome.skipped += 1;
-      } catch (error) {
+      } else {
         outcome.failed += 1;
-        console.error("Team email failed:", payload.event, recipient.audience, error instanceof Error ? error.message : "unknown");
+        console.error(
+          "Team email failed:",
+          payload.event,
+          item.reason instanceof Error ? item.reason.message : "unknown",
+        );
       }
     }
   } catch (error) {
-    console.error("Team email could not be prepared:", payload.event, error instanceof Error ? error.message : "unknown");
+    console.error(
+      "Team email could not be prepared:",
+      payload.event,
+      error instanceof Error ? error.message : "unknown",
+    );
   }
   return outcome;
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { CalendarDays, CheckCircle2, LoaderCircle } from "lucide-react";
+import { CalendarCheck2, CalendarDays, LoaderCircle, User, Users } from "lucide-react";
 import {
   BookingFlowCard,
+  BookingStepIndicator,
   ReservationCalendarActions,
   type ConfirmedReservation,
 } from "@/components/booking-flow-card";
@@ -131,65 +132,89 @@ function PublicReservationPage() {
     );
   }
 
-  const locationText = [info.suburb, info.state].filter(Boolean).join(", ");
   const unavailable = !info.reservationsEnabled;
   const displayName = demoDisplay?.name ?? info.name;
 
   return (
     <main ref={containerRef} className="flex flex-col bg-background text-foreground">
-      <header className="px-4 py-3.5" style={{ backgroundColor: color, color: accentText }}>
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-black/15">
-            <CalendarDays className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">Reserve a table · {displayName}</p>
-            <p className="truncate text-[11px] opacity-80">
-              {locationText || "Online table booking"} · Up to {info.maxPartySize} guests
-            </p>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">
+      <div className="mx-auto w-full max-w-lg p-4 sm:p-6">
         {unavailable ? (
-          <div className="rounded-2xl border bg-muted/40 p-5 text-center text-sm text-muted-foreground">
+          <div className="flex min-h-[460px] items-center justify-center rounded-2xl border bg-muted/40 p-6 text-center text-sm text-muted-foreground">
             Online table reservations are currently paused. Please contact {displayName} directly.
           </div>
         ) : confirmed ? (
-          <div className="mx-auto max-w-md space-y-4 rounded-2xl border border-primary/30 bg-primary/5 p-5 text-sm">
-            <div className="flex items-center gap-2 font-semibold text-primary">
-              <CheckCircle2 className="size-5 shrink-0" />
-              {confirmed.status === "pending"
-                ? "Awaiting restaurant approval"
-                : "Booking confirmed"}{" "}
-              · {confirmed.reservation_number}
+          <div className="w-full">
+            <BookingStepIndicator
+              step={3}
+              accentColor={color}
+              accentText={accentText}
+              thirdLabel={confirmed.status === "pending" ? "Submitted" : "Confirmed"}
+            />
+            <div className="flex min-h-[460px] items-center justify-center rounded-2xl border bg-card p-6 text-center shadow-sm">
+              <div className="w-full max-w-sm">
+                <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600">
+                  <CalendarCheck2 className="size-7" />
+                </span>
+
+                <h2 className="mt-4 font-sans text-xl font-bold tracking-tight text-foreground">
+                  {confirmed.status === "pending"
+                    ? "Awaiting Restaurant Approval"
+                    : "Booking Confirmed"}
+                </h2>
+                <p className="mt-1.5 inline-flex rounded-full bg-muted px-3 py-0.5 text-xs font-semibold tracking-wide text-foreground">
+                  {confirmed.reservation_number}
+                </p>
+
+                <dl className="mt-5 divide-y rounded-xl border bg-muted/25 text-left text-sm">
+                  <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                      <CalendarDays className="size-3.5" /> When
+                    </dt>
+                    <dd className="text-xs font-semibold text-foreground">
+                      {formatDateTime(confirmed.reservation_start, info.timezone)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                      <Users className="size-3.5" /> Guests
+                    </dt>
+                    <dd className="text-xs font-semibold text-foreground">
+                      {confirmed.party_size} {confirmed.party_size === 1 ? "Guest" : "Guests"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                      <User className="size-3.5" /> Name
+                    </dt>
+                    <dd className="text-xs font-semibold text-foreground">
+                      {confirmed.customer_name}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="mt-5 space-y-3">
+                  <ReservationCalendarActions
+                    restaurantName={displayName}
+                    reservation={confirmed}
+                  />
+                  <Button
+                    type="button"
+                    className="h-10 w-full rounded-xl bg-[#0d1424] text-xs font-semibold text-white hover:bg-[#0d1424]/90"
+                    style={
+                      color && color !== "#0f172a"
+                        ? { backgroundColor: color, color: accentText }
+                        : undefined
+                    }
+                    onClick={() => {
+                      setConfirmed(null);
+                      setBookingKey((k) => k + 1);
+                    }}
+                  >
+                    Book another table
+                  </Button>
+                </div>
+              </div>
             </div>
-            <dl className="space-y-1.5 text-xs text-muted-foreground">
-              <div>
-                <span className="font-medium text-foreground">When:</span>{" "}
-                {formatDateTime(confirmed.reservation_start, info.timezone)}
-              </div>
-              <div>
-                <span className="font-medium text-foreground">Guests:</span> {confirmed.party_size}
-              </div>
-              <div>
-                <span className="font-medium text-foreground">Name:</span> {confirmed.customer_name}
-              </div>
-            </dl>
-            <ReservationCalendarActions restaurantName={displayName} reservation={confirmed} />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full rounded-xl"
-              onClick={() => {
-                setConfirmed(null);
-                setBookingKey((k) => k + 1);
-              }}
-            >
-              Book another table
-            </Button>
           </div>
         ) : (
           <BookingFlowCard

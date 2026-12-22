@@ -259,7 +259,9 @@ export async function createPublicWidgetBooking(input: {
       notes: input.notes?.trim() ?? "",
       source: "ai",
     })
-    .select("id, reservation_number, reservation_start, party_size, customer_name, status")
+    .select(
+      "id, reservation_number, reservation_start, party_size, customer_name, status, seating_area_id",
+    )
     .single();
 
   if (insertErr || !reservation) {
@@ -269,6 +271,23 @@ export async function createPublicWidgetBooking(input: {
   const managementToken = restaurant.reservation_self_service_enabled
     ? await issueBookingToken(reservation.id, reservation.reservation_start)
     : undefined;
+  const seatingAreaName = reservation.seating_area_id
+    ? restaurant.seatingAreas.find((a) => a.id === reservation.seating_area_id)?.name
+    : undefined;
+  const { sendGuestBookingEmail } = await import("@/lib/reservation-guest-email.server");
+  await sendGuestBookingEmail({
+    reservationId: reservation.id,
+    reservationNumber: reservation.reservation_number,
+    status: reservation.status,
+    reservationStart: reservation.reservation_start,
+    partySize: reservation.party_size,
+    customerName: reservation.customer_name,
+    customerEmail: input.customerEmail,
+    notes: input.notes ?? "",
+    seatingArea: seatingAreaName ?? "",
+    managementToken,
+    restaurant,
+  });
   const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
   void emitGhlEvent(restaurant.id, "reservation.created", {
     reservation_id: reservation.id,

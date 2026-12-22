@@ -157,6 +157,22 @@ describe("what the email shows", () => {
     expect(booking.isTest).toBe(true);
     expect(booking.rows).toContainEqual({ label: "Guests", value: "4" });
     expect(booking.rows).toContainEqual({ label: "Status", value: "Waiting for your answer" });
+    const rejectedBooking = reservationEmailDetails(
+      {
+        reservation_number: "R-2",
+        customer_name: "Ana",
+        customer_phone: "",
+        customer_email: null,
+        reservation_start: "2026-12-20T08:00:00Z",
+        party_size: 4,
+        notes: "",
+        custom_answer: null,
+        status: "rejected",
+        source: "web",
+      },
+      "Australia/Melbourne",
+    );
+    expect(rejectedBooking.rows).toContainEqual({ label: "Status", value: "Rejected" });
   });
 
   it("opens the admin area for the admin and the restaurant page for the team", () => {
