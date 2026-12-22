@@ -295,10 +295,15 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
   });
 
   const testMutation = useMutation({
-    mutationFn: () => testGhlOutboundWebhook({ data: { restaurantId } }),
-    onSuccess: async () => {
+    mutationFn: (eventType: "ghl.test" | "order.created") =>
+      testGhlOutboundWebhook({ data: { restaurantId, eventType } }),
+    onSuccess: async (_, eventType) => {
       await queryClient.invalidateQueries({ queryKey: ["ghl-integration", restaurantId] });
-      toast.success("Test event delivered to GHL webhook");
+      toast.success(
+        eventType === "order.created"
+          ? "Sample order.created delivered — pick it in GHL Mapping Reference"
+          : "Test event delivered to GHL webhook",
+      );
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Webhook test failed"),
   });
@@ -684,17 +689,25 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             <code className="rounded bg-muted px-1">order.status_changed</code>,{" "}
             <code className="rounded bg-muted px-1">reservation.created</code>) including{" "}
             <code className="rounded bg-muted px-1">data.payment_url</code>,{" "}
-            <code className="rounded bg-muted px-1">data.customer_phone</code>, and a ready-to-send{" "}
-            <code className="rounded bg-muted px-1">data.sms_text</code>. In GHL&apos;s{" "}
-            <strong>Send SMS</strong> workflow action, set <strong>To</strong> ={" "}
+            <code className="rounded bg-muted px-1">data.customer_phone</code> (E.164), and{" "}
+            <code className="rounded bg-muted px-1">data.sms_text</code>. In GHL Workflow:{" "}
+            <strong>If/Else</strong>{" "}
+            <code className="rounded bg-muted px-1">{"{{inboundWebhookRequest.event}}"}</code>{" "}
+            <code className="rounded bg-muted px-1">Is</code>{" "}
+            <code className="rounded bg-muted px-1">order.created</code> →{" "}
+            <strong>Create/Update Contact</strong> (Phone ={" "}
             <code className="rounded bg-muted px-1">
               {"{{inboundWebhookRequest.data.customer_phone}}"}
-            </code>{" "}
-            and <strong>Message</strong> ={" "}
+            </code>
+            , Full Name ={" "}
+            <code className="rounded bg-muted px-1">
+              {"{{inboundWebhookRequest.data.customer_name}}"}
+            </code>
+            ) → <strong>Send SMS</strong> (Message ={" "}
             <code className="rounded bg-muted px-1">
               {"{{inboundWebhookRequest.data.sms_text}}"}
             </code>
-            .
+            ).
           </p>
         </div>
 
@@ -735,7 +748,7 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
             type="button"
             variant="outline"
             disabled={testMutation.isPending || !outboundWebhookUrl.trim()}
-            onClick={() => testMutation.mutate()}
+            onClick={() => testMutation.mutate("ghl.test")}
           >
             {testMutation.isPending ? (
               <LoaderCircle className="size-3.5 animate-spin" />
@@ -743,6 +756,19 @@ export function GhlIntegrationPanel({ restaurantId }: { restaurantId: string }) 
               <Send className="size-3.5" />
             )}
             Send test event
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={testMutation.isPending || !outboundWebhookUrl.trim()}
+            onClick={() => testMutation.mutate("order.created")}
+          >
+            {testMutation.isPending ? (
+              <LoaderCircle className="size-3.5 animate-spin" />
+            ) : (
+              <Send className="size-3.5" />
+            )}
+            Send order.created sample
           </Button>
         </div>
 

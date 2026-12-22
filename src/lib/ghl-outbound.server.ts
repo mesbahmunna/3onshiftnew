@@ -242,23 +242,55 @@ export async function dispatchOrderCreatedToGhl(input: {
     paymentUrl: payment?.url ?? null,
   });
 
-  await emitGhlEvent(input.restaurant.id, "order.created", {
+  const payload = buildGhlOrderCreatedPayload({
+    order: input.order,
+    items: input.items,
+    channel: input.channel,
+    payment,
+    smsText,
+  });
+
+  await emitGhlEvent(input.restaurant.id, "order.created", payload);
+
+  return { payment, smsText };
+}
+
+/** Builds the `order.created` webhook `data` payload with E.164 AU phone normalization for GHL SMS. */
+export function buildGhlOrderCreatedPayload(input: {
+  order: {
+    id: string;
+    order_number: string;
+    order_type: "pickup" | "delivery";
+    status: string;
+    payment_status: string;
+    customer_name: string;
+    customer_phone: string;
+    total_cents: number;
+    requested_at: string | null;
+  };
+  items: GhlOrderWebhookItem[];
+  channel?: string | undefined;
+  payment: { url: string; expiresAt: string } | null;
+  smsText: string;
+}): Record<string, unknown> {
+  const normalizedPhone =
+    normaliseAuNumber(input.order.customer_phone) ?? input.order.customer_phone;
+  return {
     order_id: input.order.id,
     order_number: input.order.order_number,
     order_type: input.order.order_type,
     ...(input.channel ? { channel: input.channel } : {}),
     status: input.order.status,
-    payment_status: payment ? "link_sent" : input.order.payment_status,
-    payment_url: payment?.url ?? null,
-    payment_expires_at: payment?.expiresAt ?? null,
-    sms_text: smsText,
+    payment_status: input.payment ? "link_sent" : input.order.payment_status,
+    payment_url: input.payment?.url ?? null,
+    payment_expires_at: input.payment?.expiresAt ?? null,
+    sms_text: input.smsText,
     customer_name: input.order.customer_name,
-    customer_phone: input.order.customer_phone,
+    customer_phone: normalizedPhone,
+    customer_phone_raw: input.order.customer_phone,
     total_cents: input.order.total_cents,
     total_aud: `$${(input.order.total_cents / 100).toFixed(2)}`,
     requested_at: input.order.requested_at,
     items: input.items,
-  });
-
-  return { payment, smsText };
+  };
 }

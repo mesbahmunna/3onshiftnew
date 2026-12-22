@@ -264,7 +264,12 @@ export const rotateGhlApiKey = createServerFn({ method: "POST" })
 
 export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(restaurantInput)
+  .inputValidator(
+    z.object({
+      restaurantId: z.string().uuid(),
+      eventType: z.enum(["ghl.test", "order.created"]).default("ghl.test"),
+    }),
+  )
   .handler(async ({ data, context }) => {
     await requireAdmin(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -274,8 +279,11 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
       .eq("id", data.restaurantId)
       .maybeSingle();
     const { PHONE_PUBLIC_ORIGIN } = await import("@/lib/phone-rules");
-    const { buildGhlOrderSmsMessage, emitGhlEvent } = await import("@/lib/ghl-outbound.server");
+    const { buildGhlOrderCreatedPayload, buildGhlOrderSmsMessage, emitGhlEvent } =
+      await import("@/lib/ghl-outbound.server");
     const samplePaymentUrl = `${PHONE_PUBLIC_ORIGIN}/pay/sample-payment-token`;
+    const sampleExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const sampleItems = [{ name: "Chicken Pizza", quantity: 1, options: [{ name: "Regular" }] }];
     const sampleSmsText = buildGhlOrderSmsMessage({
       restaurantName: restaurant?.name || "Restaurant",
       restaurantPhone: restaurant?.phone || "",
@@ -286,21 +294,42 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
       requestedAt: null,
       timezone: restaurant?.timezone || "Australia/Sydney",
       readyMinutes: restaurant?.pickup_preparation_minutes ?? 20,
-      items: [{ name: "Chicken Pizza", quantity: 1, options: [{ name: "Regular" }] }],
+      items: sampleItems,
       paymentUrl: samplePaymentUrl,
     });
 
-    const result = await emitGhlEvent(data.restaurantId, "ghl.test", {
-      message: "Test event from 3onShift GoHighLevel integration",
-      order_number: "DL-TEST01",
-      order_type: "pickup",
-      customer_name: "Test Customer",
-      customer_phone: "0412345678",
-      total_cents: 1500,
-      total_aud: "$15.00",
-      payment_url: samplePaymentUrl,
-      sms_text: sampleSmsText,
-    });
+    const payload =
+      data.eventType === "order.created"
+        ? buildGhlOrderCreatedPayload({
+            order: {
+              id: "00000000-0000-0000-0000-000000000001",
+              order_number: "DL-TEST01",
+              order_type: "pickup",
+              status: "new",
+              payment_status: "link_sent",
+              customer_name: "Test Customer",
+              customer_phone: "0412345678",
+              total_cents: 1500,
+              requested_at: null,
+            },
+            items: sampleItems,
+            channel: "web_chat",
+            payment: { url: samplePaymentUrl, expiresAt: sampleExpiresAt },
+            smsText: sampleSmsText,
+          })
+        : {
+            message: "Test event from 3onShift GoHighLevel integration",
+            order_number: "DL-TEST01",
+            order_type: "pickup",
+            customer_name: "Test Customer",
+            customer_phone: "+61412345678",
+            total_cents: 1500,
+            total_aud: "$15.00",
+            payment_url: samplePaymentUrl,
+            sms_text: sampleSmsText,
+          };
+
+    const result = await emitGhlEvent(data.restaurantId, data.eventType, payload);
     if (result.skipped) {
       throw new Error("Enable GHL integration and save an https:// outbound webhook URL first.");
     }
