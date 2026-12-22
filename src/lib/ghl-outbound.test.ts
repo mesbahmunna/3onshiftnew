@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildGhlOrderCreatedPayload, buildGhlOrderSmsMessage } from "./ghl-outbound.server";
+import {
+  buildGhlOrderCreatedPayload,
+  buildGhlOrderPaidPayload,
+  buildGhlOrderSmsMessage,
+  buildGhlPaymentSmsMessage,
+} from "./ghl-outbound.server";
 
 describe("buildGhlOrderSmsMessage", () => {
   it("formats ready-to-send GHL SMS copy with order items and payment link", () => {
@@ -50,5 +55,38 @@ describe("buildGhlOrderSmsMessage", () => {
     expect(payload["customer_phone_raw"]).toBe("0479 134 385");
     expect(payload["channel"]).toBe("web_chat");
     expect(payload["payment_status"]).toBe("link_sent");
+  });
+
+  it("formats payment confirmation SMS and order.paid payload with E.164 phone", () => {
+    const sms = buildGhlPaymentSmsMessage({
+      restaurantName: "ABC",
+      restaurantPhone: "0400123456",
+      orderNumber: "DL-8DE805",
+      customerName: "Mesbah Munna",
+      orderType: "pickup",
+      amountCents: 12000,
+    });
+    expect(sms).toContain("ABC: payment received, thanks Mesbah.");
+    expect(sms).toContain("$120.00 paid online for order DL-8DE805.");
+    expect(sms).toContain("Questions? Call 0400 123 456");
+
+    const payload = buildGhlOrderPaidPayload({
+      order: {
+        id: "ord_1",
+        order_number: "DL-8DE805",
+        order_type: "pickup",
+        customer_name: "Mesbah Munna",
+        customer_phone: "0479134385",
+      },
+      paymentId: "pay_1",
+      amountCents: 12000,
+      paidAt: "2026-12-22T05:00:00Z",
+      smsText: sms,
+    });
+    expect(payload["order_number"]).toBe("DL-8DE805");
+    expect(payload["payment_status"]).toBe("paid");
+    expect(payload["amount_aud"]).toBe("$120.00");
+    expect(payload["customer_phone"]).toBe("+61479134385");
+    expect(payload["sms_text"]).toBe(sms);
   });
 });

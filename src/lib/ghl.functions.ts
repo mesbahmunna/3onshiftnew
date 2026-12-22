@@ -267,7 +267,7 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       restaurantId: z.string().uuid(),
-      eventType: z.enum(["ghl.test", "order.created"]).default("ghl.test"),
+      eventType: z.enum(["ghl.test", "order.created", "order.paid"]).default("ghl.test"),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -279,8 +279,13 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
       .eq("id", data.restaurantId)
       .maybeSingle();
     const { PHONE_PUBLIC_ORIGIN } = await import("@/lib/phone-rules");
-    const { buildGhlOrderCreatedPayload, buildGhlOrderSmsMessage, emitGhlEvent } =
-      await import("@/lib/ghl-outbound.server");
+    const {
+      buildGhlOrderCreatedPayload,
+      buildGhlOrderPaidPayload,
+      buildGhlOrderSmsMessage,
+      buildGhlPaymentSmsMessage,
+      emitGhlEvent,
+    } = await import("@/lib/ghl-outbound.server");
     const samplePaymentUrl = `${PHONE_PUBLIC_ORIGIN}/pay/sample-payment-token`;
     const sampleExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     const sampleItems = [{ name: "Chicken Pizza", quantity: 1, options: [{ name: "Regular" }] }];
@@ -296,6 +301,14 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
       readyMinutes: restaurant?.pickup_preparation_minutes ?? 20,
       items: sampleItems,
       paymentUrl: samplePaymentUrl,
+    });
+    const samplePaidSmsText = buildGhlPaymentSmsMessage({
+      restaurantName: restaurant?.name || "Restaurant",
+      restaurantPhone: restaurant?.phone || "",
+      orderNumber: "DL-TEST01",
+      customerName: "Test Customer",
+      orderType: "pickup",
+      amountCents: 1500,
     });
 
     const payload =
@@ -317,17 +330,31 @@ export const testGhlOutboundWebhook = createServerFn({ method: "POST" })
             payment: { url: samplePaymentUrl, expiresAt: sampleExpiresAt },
             smsText: sampleSmsText,
           })
-        : {
-            message: "Test event from 3onShift GoHighLevel integration",
-            order_number: "DL-TEST01",
-            order_type: "pickup",
-            customer_name: "Test Customer",
-            customer_phone: "+61412345678",
-            total_cents: 1500,
-            total_aud: "$15.00",
-            payment_url: samplePaymentUrl,
-            sms_text: sampleSmsText,
-          };
+        : data.eventType === "order.paid"
+          ? buildGhlOrderPaidPayload({
+              order: {
+                id: "00000000-0000-0000-0000-000000000001",
+                order_number: "DL-TEST01",
+                order_type: "pickup",
+                customer_name: "Test Customer",
+                customer_phone: "0412345678",
+              },
+              paymentId: "00000000-0000-0000-0000-000000000002",
+              amountCents: 1500,
+              paidAt: new Date().toISOString(),
+              smsText: samplePaidSmsText,
+            })
+          : {
+              message: "Test event from 3onShift GoHighLevel integration",
+              order_number: "DL-TEST01",
+              order_type: "pickup",
+              customer_name: "Test Customer",
+              customer_phone: "+61412345678",
+              total_cents: 1500,
+              total_aud: "$15.00",
+              payment_url: samplePaymentUrl,
+              sms_text: sampleSmsText,
+            };
 
     const result = await emitGhlEvent(data.restaurantId, data.eventType, payload);
     if (result.skipped) {

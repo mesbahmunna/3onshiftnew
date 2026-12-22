@@ -1,4 +1,4 @@
-import { buildOrderConfirmationText } from "@/lib/order-text";
+import { buildOrderConfirmationText, buildPaymentConfirmationText } from "@/lib/order-text";
 import { createOrderPaymentLink, markPaymentLinkSent } from "@/lib/order-payments.server";
 import { formatAuNumber, normaliseAuNumber } from "@/lib/phone-rules";
 
@@ -17,6 +17,11 @@ export type GhlOrderWebhookItem = {
   options: Array<{ name: string } | string>;
 };
 
+function formatRestaurantPhone(rawPhone: string): string {
+  const contact = normaliseAuNumber(rawPhone);
+  return contact ? formatAuNumber(contact) : rawPhone;
+}
+
 export function buildGhlOrderSmsMessage(input: {
   restaurantName: string;
   restaurantPhone: string;
@@ -30,11 +35,9 @@ export function buildGhlOrderSmsMessage(input: {
   items: GhlOrderWebhookItem[];
   paymentUrl?: string | null;
 }): string {
-  const contact = normaliseAuNumber(input.restaurantPhone);
-  const formattedPhone = contact ? formatAuNumber(contact) : input.restaurantPhone;
   return buildOrderConfirmationText({
     restaurantName: input.restaurantName,
-    restaurantPhone: formattedPhone,
+    restaurantPhone: formatRestaurantPhone(input.restaurantPhone),
     orderNumber: input.orderNumber,
     customerName: input.customerName,
     orderType: input.orderType,
@@ -50,6 +53,24 @@ export function buildGhlOrderSmsMessage(input: {
         .filter(Boolean),
     })),
     ...(input.paymentUrl ? { paymentUrl: input.paymentUrl } : {}),
+  });
+}
+
+export function buildGhlPaymentSmsMessage(input: {
+  restaurantName: string;
+  restaurantPhone: string;
+  orderNumber: string;
+  customerName: string;
+  orderType: "pickup" | "delivery";
+  amountCents: number;
+}): string {
+  return buildPaymentConfirmationText({
+    restaurantName: input.restaurantName,
+    restaurantPhone: formatRestaurantPhone(input.restaurantPhone),
+    orderNumber: input.orderNumber,
+    customerName: input.customerName,
+    orderType: input.orderType,
+    amountCents: input.amountCents,
   });
 }
 
@@ -293,4 +314,89 @@ export function buildGhlOrderCreatedPayload(input: {
     requested_at: input.order.requested_at,
     items: input.items,
   };
+}
+
+/** Builds the `order.paid` webhook `data` payload with E.164 AU phone normalization and payment SMS copy. */
+export function buildGhlOrderPaidPayload(input: {
+  order: {
+    id: string;
+    order_number: string;
+    order_type: "pickup" | "delivery";
+    customer_name: string;
+    customer_phone: string;
+  };
+  paymentId: string;
+  amountCents: number;
+  paidAt: string;
+  smsText: string;
+}): Record<string, unknown> {
+  const normalizedPhone =
+    normaliseAuNumber(input.order.customer_phone) ?? input.order.customer_phone;
+  return {
+    order_id: input.order.id,
+    order_number: input.order.order_number,
+    order_type: input.order.order_type,
+    payment_id: input.paymentId,
+    payment_status: "paid",
+    amount_cents: input.amountCents,
+    amount_aud: `$${(input.amountCents / 100).toFixed(2)}`,
+    paid_at: input.paidAt,
+    customer_name: input.order.customer_name,
+    customer_phone: normalizedPhone,
+    customer_phone_raw: input.order.customer_phone,
+    sms_text: input.smsText,
+  };
+}
+
+/** Loads order & restaurant context and pushes `order.paid` with customer phone and confirmation `sms_text`. */
+export async function dispatchOrderPaidToGhl(input: {
+  restaurantId: string;
+  orderId: string;
+  paymentId: string;
+  amountCents: number;
+  paidAt: string;
+}): Promise<void> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ data: order }, { data: restaurant }] = await Promise.all([
+      supabaseAdmin
+        .from("orders")
+        .select("id, order_number, order_type, customer_name, customer_phone, source")
+        .eq("id", input.orderId)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("restaurants")
+        .select("name, phone")
+        .eq("id", input.restaurantId)
+        .maybeSingle(),
+    ]);
+
+    if (!order || order.source === "test") return;
+
+    const smsText = buildGhlPaymentSmsMessage({
+      restaurantName: restaurant?.name || "Restaurant",
+      restaurantPhone: restaurant?.phone || "",
+      orderNumber: order.order_number,
+      customerName: order.customer_name,
+      orderType: order.order_type,
+      amountCents: input.amountCents,
+    });
+
+    await emitGhlEvent(
+      input.restaurantId,
+      "order.paid",
+      buildGhlOrderPaidPayload({
+        order,
+        paymentId: input.paymentId,
+        amountCents: input.amountCents,
+        paidAt: input.paidAt,
+        smsText,
+      }),
+    );
+  } catch (error) {
+    console.error(
+      "GHL order.paid dispatch failed:",
+      error instanceof Error ? error.message : error,
+    );
+  }
 }

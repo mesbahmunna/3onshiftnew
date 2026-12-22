@@ -221,12 +221,13 @@ async function markPaid(
   // Sent only on the first confirmation; the text itself never throws, so a failed text leaves the order paid.
   const { sendPaymentConfirmationText } = await import("@/lib/order-text.server");
   await sendPaymentConfirmationText(payment.order_id, payment.amount_cents);
-  const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
-  await emitGhlEvent(payment.restaurant_id, "order.paid", {
-    order_id: payment.order_id,
-    payment_id: payment.id,
-    amount_cents: payment.amount_cents,
-    paid_at: paidAt,
+  const { dispatchOrderPaidToGhl } = await import("@/lib/ghl-outbound.server");
+  await dispatchOrderPaidToGhl({
+    restaurantId: payment.restaurant_id,
+    orderId: payment.order_id,
+    paymentId: payment.id,
+    amountCents: payment.amount_cents,
+    paidAt,
   });
 }
 
