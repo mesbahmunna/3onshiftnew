@@ -75,22 +75,53 @@ export const submitContactInquiry = createServerFn({ method: "POST" })
             : "General Enquiry");
     const routingDestination = ENQUIRY_ROUTING[resolvedEnquiryType];
 
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: inserted, error: insertErr } = await supabaseAdmin
+      .from("contact_inquiries")
+      .insert({
+        reference_id: referenceId,
+        name: data.name,
+        restaurant_name: data.restaurantName ?? "",
+        email: data.email,
+        phone: data.phone ?? "",
+        country: data.country ?? "",
+        enquiry_type: resolvedEnquiryType,
+        routing_destination: routingDestination,
+        interested_services: data.interestedServices ?? [],
+        attachment_name: data.attachmentName ?? "",
+        topic: data.topic,
+        message: data.message,
+      })
+      .select("id")
+      .single();
+    if (insertErr) {
+      throw new Error("Could not save your message right now. Please try again shortly.");
+    }
+
     const webhookUrl = process.env["CONTACT_WEBHOOK_URL"]?.trim();
     if (webhookUrl) {
-      const response = await fetch(webhookUrl, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          event: "contact_inquiry",
-          referenceId,
-          submittedAt,
-          routingDestination,
-          enquiryType: resolvedEnquiryType,
-          ...data,
-        }),
-      });
-      if (!response.ok) {
-        throw new Error("Could not forward your message right now. Please try again shortly.");
+      try {
+        const response = await fetch(webhookUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            event: "contact_inquiry",
+            referenceId,
+            submittedAt,
+            routingDestination,
+            enquiryType: resolvedEnquiryType,
+            ...data,
+          }),
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (response.ok && inserted?.id) {
+          await supabaseAdmin
+            .from("contact_inquiries")
+            .update({ webhook_delivered: true })
+            .eq("id", inserted.id);
+        }
+      } catch (err) {
+        console.error("Contact webhook forward failed:", err instanceof Error ? err.message : err);
       }
     }
 

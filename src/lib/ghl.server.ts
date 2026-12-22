@@ -902,6 +902,7 @@ export async function recordGhlCallLog(restaurant: Restaurant, rawBody: unknown)
     startedAtForRecording = startedAtForRecording ?? created.started_at;
   }
 
+  let hasRecording = Boolean(parsed.recording_url);
   if (parsed.recording_url) {
     const { saveExternalCallRecording } = await import("@/lib/call-recordings.server");
     await saveExternalCallRecording({
@@ -912,14 +913,20 @@ export async function recordGhlCallLog(restaurant: Restaurant, rawBody: unknown)
       durationSeconds: parsed.usage_seconds || null,
     });
   } else {
-    void syncCallFromGhlRest(savedCallId).catch(() => undefined);
+    const synced = await syncCallFromGhlRest(savedCallId).catch((err) => {
+      console.error("Post-call GHL sync failed:", err instanceof Error ? err.message : err);
+      return null;
+    });
+    if (synced?.hasRecording) {
+      hasRecording = true;
+    }
   }
 
   return {
     ok: true,
     call_id: savedCallId,
     updated,
-    has_recording: Boolean(parsed.recording_url),
+    has_recording: hasRecording,
   };
 }
 

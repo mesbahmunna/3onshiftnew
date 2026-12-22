@@ -5,7 +5,6 @@ import type { Json } from "@/integrations/supabase/types";
 import { changedFields, parseAdminLevel } from "@/lib/admin";
 import { recordAdminAction, requireAdminAccess, userEmail } from "@/lib/admin-audit.server";
 import { readBalance } from "@/lib/finance.server";
-import { listOwnedNumbers, phoneProviderReady } from "@/lib/twilio.server";
 
 type ConnectionCheck = {
   ok: boolean;
@@ -78,18 +77,26 @@ export const saveSharedAiInstructions = createServerFn({ method: "POST" })
   .inputValidator(z.object({ instructions: z.string().trim().max(6000) }))
   .handler(async ({ data, context }) => {
     const { db } = await requireAdminAccess(context.userId, "platform_settings");
-    const { data: before, error: readError } = await db.from("platform_settings")
-      .select("shared_ai_instructions").eq("id", true).single();
+    const { data: before, error: readError } = await db
+      .from("platform_settings")
+      .select("shared_ai_instructions")
+      .eq("id", true)
+      .single();
     if (readError) throw new Error("The shared AI instructions could not be loaded");
-    const { error } = await db.from("platform_settings").update({
-      shared_ai_instructions: data.instructions,
-      updated_by: context.userId,
-      updated_at: new Date().toISOString(),
-    }).eq("id", true);
+    const { error } = await db
+      .from("platform_settings")
+      .update({
+        shared_ai_instructions: data.instructions,
+        updated_by: context.userId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", true);
     if (error) throw new Error("The shared AI instructions could not be saved");
     if (before.shared_ai_instructions !== data.instructions) {
       await recordAdminAction(db, context.userId, {
-        action: "platform.settings", targetType: "platform", label: "Shared AI instructions",
+        action: "platform.settings",
+        targetType: "platform",
+        label: "Shared AI instructions",
         details: { changes: changedFields(before, { shared_ai_instructions: data.instructions }) },
       });
     }
@@ -165,27 +172,6 @@ export const runConnectionTests = createServerFn({ method: "POST" })
       };
     };
 
-    const provider = phoneProviderReady();
-    if (!provider.connected) {
-      record("phone", false, "The phone provider is not connected.");
-    } else {
-      try {
-        const numbers = await listOwnedNumbers();
-        record(
-          "phone",
-          provider.signing,
-          provider.signing
-            ? `Answered with ${numbers.length} number${numbers.length === 1 ? "" : "s"}.`
-            : "Answered, but the call signing token is missing, so incoming calls are refused.",
-        );
-      } catch (error) {
-        console.error(
-          "Phone connection test failed:",
-          error instanceof Error ? error.message : error,
-        );
-        record("phone", false, "The phone provider did not answer.");
-      }
-    }
     // Stripe balances are finance data, so only full admins run those checks.
     if (level === "full") {
       for (const env of ["sandbox", "live"] as const) {

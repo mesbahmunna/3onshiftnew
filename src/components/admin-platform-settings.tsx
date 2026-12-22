@@ -21,7 +21,6 @@ import { formatDateTime } from "@/lib/format";
 type Settings = Awaited<ReturnType<typeof getPlatformSettings>>;
 
 const CONNECTIONS: { key: string; label: string }[] = [
-  { key: "phone", label: "Phone (Twilio)" },
   { key: "stripe_test", label: "Stripe test account" },
   { key: "stripe_live", label: "Stripe live account" },
 ];
@@ -48,7 +47,11 @@ export function PlatformSettingsPanel() {
   const canEdit = adminCan(access.data?.level ?? "support", "platform_settings");
   return (
     <>
-      <SharedAiInstructions key={settings.data.sharedInstructions} instructions={settings.data.sharedInstructions} canEdit={canEdit} />
+      <SharedAiInstructions
+        key={settings.data.sharedInstructions}
+        instructions={settings.data.sharedInstructions}
+        canEdit={canEdit}
+      />
       <SettingsForm
         key={JSON.stringify(settings.data)}
         settings={settings.data}
@@ -81,7 +84,13 @@ export function PlatformSettingsPanel() {
   );
 }
 
-function SharedAiInstructions({ instructions, canEdit }: { instructions: string; canEdit: boolean }) {
+function SharedAiInstructions({
+  instructions,
+  canEdit,
+}: {
+  instructions: string;
+  canEdit: boolean;
+}) {
   const [draft, setDraft] = useState(instructions);
   const queryClient = useQueryClient();
   const saveFn = useServerFn(saveSharedAiInstructions);
@@ -93,22 +102,58 @@ function SharedAiInstructions({ instructions, canEdit }: { instructions: string;
       await queryClient.invalidateQueries({ queryKey: ["admin-history"] });
       toast.success("Shared AI instructions saved");
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save shared instructions"),
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : "Could not save shared instructions"),
   });
   return (
-    <form className="space-y-4 rounded-2xl border bg-card p-6 text-sm" onSubmit={(event) => { event.preventDefault(); if (canEdit && dirty) save.mutate(); }}>
+    <form
+      className="space-y-4 rounded-2xl border bg-card p-6 text-sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canEdit && dirty) save.mutate();
+      }}
+    >
       <div>
         <h2 className="text-base font-semibold">AI instructions for all restaurants</h2>
-        <p className="mt-1 text-muted-foreground">One shared set of instructions for phone calls, web calls and website chat at every restaurant. This guides the assistant; it does not retrain the model.</p>
+        <p className="mt-1 text-muted-foreground">
+          One shared set of instructions for phone calls, web calls and website chat at every
+          restaurant. This guides the assistant; it does not retrain the model.
+        </p>
       </div>
       <div className="space-y-2">
         <Label htmlFor="shared-ai-instructions">Shared custom instructions</Label>
-        <Textarea id="shared-ai-instructions" rows={9} maxLength={6000} value={draft} disabled={!canEdit || save.isPending} onChange={(event) => setDraft(event.target.value)} placeholder="For example: Ask one question at a time. Answer the customer's question before asking the next one. Use friendly, everyday language." />
-        <p className="text-xs text-muted-foreground">{draft.length.toLocaleString()} / 6,000 characters{dirty ? " · Unsaved changes" : ""}</p>
+        <Textarea
+          id="shared-ai-instructions"
+          rows={9}
+          maxLength={6000}
+          value={draft}
+          disabled={!canEdit || save.isPending}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="For example: Ask one question at a time. Answer the customer's question before asking the next one. Use friendly, everyday language."
+        />
+        <p className="text-xs text-muted-foreground">
+          {draft.length.toLocaleString()} / 6,000 characters{dirty ? " · Unsaved changes" : ""}
+        </p>
       </div>
-      <p className="text-xs text-muted-foreground">Each restaurant keeps its own agent prompt. Shared instructions take priority if the two conflict, but menu facts, prices, opening hours, allergy safety, payment and full confirmation rules always win. Do not include restaurant-specific facts, customer details or secret keys.</p>
-      <p className="text-xs text-muted-foreground">Changes apply to new conversations after saving; calls already in progress keep their starting instructions. Clear this field and save to remove only the shared guidance.</p>
-      {canEdit ? <Button type="submit" disabled={!dirty || save.isPending}>{save.isPending && <LoaderCircle className="animate-spin" />}Save shared AI instructions</Button> : <p className="text-xs text-muted-foreground">Only a full admin can change shared AI instructions.</p>}
+      <p className="text-xs text-muted-foreground">
+        Each restaurant keeps its own agent prompt. Shared instructions take priority if the two
+        conflict, but menu facts, prices, opening hours, allergy safety, payment and full
+        confirmation rules always win. Do not include restaurant-specific facts, customer details or
+        secret keys.
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Changes apply to new conversations after saving; calls already in progress keep their
+        starting instructions. Clear this field and save to remove only the shared guidance.
+      </p>
+      {canEdit ? (
+        <Button type="submit" disabled={!dirty || save.isPending}>
+          {save.isPending && <LoaderCircle className="animate-spin" />}Save shared AI instructions
+        </Button>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Only a full admin can change shared AI instructions.
+        </p>
+      )}
     </form>
   );
 }

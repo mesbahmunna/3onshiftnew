@@ -350,6 +350,61 @@ export type Database = {
           },
         ]
       }
+      contact_inquiries: {
+        Row: {
+          attachment_name: string
+          country: string
+          created_at: string
+          email: string
+          enquiry_type: string
+          id: string
+          interested_services: string[]
+          message: string
+          name: string
+          phone: string
+          reference_id: string
+          restaurant_name: string
+          routing_destination: string
+          topic: string
+          webhook_delivered: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          attachment_name?: string
+          country?: string
+          created_at?: string
+          email: string
+          enquiry_type: string
+          id?: string
+          interested_services?: string[]
+          message: string
+          name: string
+          phone?: string
+          reference_id: string
+          restaurant_name?: string
+          routing_destination: string
+          topic: string
+          webhook_delivered?: boolean
+        }
+        Update: {
+          attachment_name?: string
+          country?: string
+          created_at?: string
+          email?: string
+          enquiry_type?: string
+          id?: string
+          interested_services?: string[]
+          message?: string
+          name?: string
+          phone?: string
+          reference_id?: string
+          restaurant_name?: string
+          routing_destination?: string
+          topic?: string
+          webhook_delivered?: boolean
+        }
+        Relationships: []
+      }
       delivery_areas: {
         Row: {
           created_at: string

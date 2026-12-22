@@ -235,16 +235,6 @@ export function PhoneSetup() {
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {aiNumber && <CopyButton value={aiNumber.replace(/^\+61/, "0")} label="Copy AI number" />}
-          {!aiNumber && (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/receptionist">Try your receptionist now, no phone needed</Link>
-            </Button>
-          )}
-          {query.data?.isPlatformAdmin && (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/platform/phone">Manage phone numbers</Link>
-            </Button>
-          )}
         </div>
       </div>
       {!isOwner && (

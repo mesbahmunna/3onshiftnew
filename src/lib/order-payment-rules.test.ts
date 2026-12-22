@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cardFeeCents, paymentBadge, paymentLinkUrl, payPageState, sessionIsPaid, PAYMENT_TOKEN_PATTERN } from "./order-payment-rules";
+import {
+  cardFeeCents,
+  paymentBadge,
+  paymentLinkUrl,
+  payPageState,
+  sessionIsPaid,
+  PAYMENT_TOKEN_PATTERN,
+} from "./order-payment-rules";
 
 const now = new Date("2026-12-09T08:00:00Z");
 
@@ -12,19 +19,42 @@ describe("order payment rules", () => {
   });
 
   it("shows the payment status the team should act on", () => {
-    expect(paymentBadge({ payment_status: "unpaid", payment_link_expires_at: null }, now).label).toBe("Unpaid");
-    expect(paymentBadge({ payment_status: "link_sent", payment_link_expires_at: "2026-12-09T09:00:00Z" }, now).label).toBe("Payment link sent");
-    expect(paymentBadge({ payment_status: "link_sent", payment_link_expires_at: "2026-12-09T07:00:00Z" }, now).label).toBe("Link expired");
-    expect(paymentBadge({ payment_status: "paid", payment_link_expires_at: "2026-12-09T07:00:00Z" }, now).label).toBe("Paid online");
-    expect(paymentBadge({ payment_status: "refunded", payment_link_expires_at: null }, now).label).toBe("Refunded");
+    expect(
+      paymentBadge({ payment_status: "unpaid", payment_link_expires_at: null }, now).label,
+    ).toBe("Unpaid");
+    expect(
+      paymentBadge(
+        { payment_status: "link_sent", payment_link_expires_at: "2026-12-09T09:00:00Z" },
+        now,
+      ).label,
+    ).toBe("Payment link sent");
+    expect(
+      paymentBadge(
+        { payment_status: "link_sent", payment_link_expires_at: "2026-12-09T07:00:00Z" },
+        now,
+      ).label,
+    ).toBe("Link expired");
+    expect(
+      paymentBadge({ payment_status: "paid", payment_link_expires_at: "2026-12-09T07:00:00Z" }, now)
+        .label,
+    ).toBe("Paid online");
+    expect(
+      paymentBadge({ payment_status: "refunded", payment_link_expires_at: null }, now).label,
+    ).toBe("Refunded");
   });
 
   it("refuses payment for a cancelled order or an expired link, and never asks twice", () => {
-    const open = { paymentStatus: "link_sent", orderStatus: "new", expiresAt: "2026-12-09T09:00:00Z" };
+    const open = {
+      paymentStatus: "link_sent",
+      orderStatus: "new",
+      expiresAt: "2026-12-09T09:00:00Z",
+    };
     expect(payPageState(open, now)).toBe("open");
     expect(payPageState({ ...open, orderStatus: "cancelled" }, now)).toBe("cancelled");
     expect(payPageState({ ...open, expiresAt: "2026-12-09T08:00:00Z" }, now)).toBe("expired");
-    expect(payPageState({ ...open, paymentStatus: "paid", expiresAt: "2026-12-09T07:00:00Z" }, now)).toBe("paid");
+    expect(
+      payPageState({ ...open, paymentStatus: "paid", expiresAt: "2026-12-09T07:00:00Z" }, now),
+    ).toBe("paid");
   });
 
   it("keeps nothing back from the restaurant now that 3onShift covers the card fee", () => {
@@ -34,7 +64,9 @@ describe("order payment rules", () => {
   });
 
   it("builds a short link for the right site", () => {
-    expect(paymentLinkUrl("live", "abcdefghijklmnopqrstuv")).toBe("https://3onshift.com/pay/abcdefghijklmnopqrstuv");
+    expect(paymentLinkUrl("live", "abcdefghijklmnopqrstuv")).toBe(
+      "https://3onshiftnew.vercel.app/pay/abcdefghijklmnopqrstuv",
+    );
     expect(PAYMENT_TOKEN_PATTERN.test("abcdefghijklmnopqrstuv")).toBe(true);
     expect(PAYMENT_TOKEN_PATTERN.test("../admin")).toBe(false);
   });
