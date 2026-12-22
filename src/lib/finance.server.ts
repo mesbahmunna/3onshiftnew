@@ -61,11 +61,26 @@ type PaymentLookupRow = {
   restaurants: { name: string } | null;
 };
 
-function stripeFeeFromBalanceTx(tx: Stripe.BalanceTransaction): number {
-  if (!tx.fee_details?.length) return tx.fee;
-  return tx.fee_details
-    .filter((detail) => detail.type !== "application_fee")
+function feeBreakdownFromBalanceTx(tx: Stripe.BalanceTransaction): {
+  stripeFeeCents: number;
+  processingFeeCents: number;
+  taxFeeCents: number;
+} {
+  if (!tx.fee_details?.length) {
+    return { stripeFeeCents: tx.fee, processingFeeCents: tx.fee, taxFeeCents: 0 };
+  }
+  const relevant = tx.fee_details.filter((detail) => detail.type !== "application_fee");
+  const processingFeeCents = relevant
+    .filter((detail) => detail.type !== "tax")
     .reduce((sum, detail) => sum + detail.amount, 0);
+  const taxFeeCents = relevant
+    .filter((detail) => detail.type === "tax")
+    .reduce((sum, detail) => sum + detail.amount, 0);
+  return {
+    stripeFeeCents: processingFeeCents + taxFeeCents,
+    processingFeeCents,
+    taxFeeCents,
+  };
 }
 
 /**
@@ -124,6 +139,12 @@ export async function readOrderCharges(
             : null;
         if (!tx) return null;
 
+        const fees = feeBreakdownFromBalanceTx(tx);
+        const cardCountry =
+          charge?.payment_method_details?.type === "card"
+            ? (charge.payment_method_details.card?.country ?? null)
+            : null;
+
         return {
           orderId: row.order_id,
           orderNumber: row.orders?.order_number ?? "Order",
@@ -132,7 +153,10 @@ export async function readOrderCharges(
           customerName: row.orders?.customer_name ?? "Customer",
           currency: tx.currency,
           grossCents: tx.amount,
-          stripeFeeCents: stripeFeeFromBalanceTx(tx),
+          stripeFeeCents: fees.stripeFeeCents,
+          processingFeeCents: fees.processingFeeCents,
+          taxFeeCents: fees.taxFeeCents,
+          cardCountry,
           netCents: tx.net,
           paidAt: row.paid_at ?? iso(tx.created),
           settlementTarget: row.stripe_account_id ? "restaurant_payout" : "platform_held",

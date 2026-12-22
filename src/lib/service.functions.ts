@@ -213,6 +213,19 @@ export const createReservation = createServerFn({ method: "POST" })
       .select("*")
       .single();
     if (error) throw new Error(error.message);
+    if (reservation.source !== "test") {
+      const { emitGhlEvent } = await import("@/lib/ghl-outbound.server");
+      await emitGhlEvent(data.restaurantId, "reservation.created", {
+        reservation_id: reservation.id,
+        reservation_number: reservation.reservation_number,
+        status: reservation.status,
+        customer_name: reservation.customer_name,
+        customer_phone: reservation.customer_phone,
+        customer_email: reservation.customer_email,
+        reservation_start: reservation.reservation_start,
+        party_size: reservation.party_size,
+      });
+    }
     return reservation;
   });
 
@@ -297,6 +310,139 @@ export const createTestOrder = createServerFn({ method: "POST" })
         .eq("id", call.id);
       throw caught;
     }
+  });
+
+export const updateReservationDetails = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      reservationId: z.string().uuid(),
+      restaurantId: z.string().uuid(),
+      customerName: z.string().trim().min(1).max(100),
+      customerPhone: z.string().trim().min(8).max(30),
+      customerEmail: z.string().trim().email().max(200).or(z.literal("")),
+      customAnswer: z.string().trim().max(1000).default(""),
+      seatingAreaId: z.string().uuid().nullable().default(null),
+      reservationStart: z.string().datetime(),
+      partySize: z.number().int().min(1).max(40),
+      notes: z.string().max(400),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const [{ data: existingRow, error: rowError }, { data: restaurant, error: restError }] =
+      await Promise.all([
+        context.supabase
+          .from("reservations")
+          .select("*")
+          .eq("id", data.reservationId)
+          .eq("restaurant_id", data.restaurantId)
+          .maybeSingle(),
+        context.supabase.from("restaurants").select("*").eq("id", data.restaurantId).single(),
+      ]);
+    if (rowError || !existingRow) throw new Error("Reservation not found or access denied");
+    if (restError || !restaurant) throw new Error("Restaurant not found or access denied");
+
+    const nextSeatingAreaId = restaurant.reservation_seating_enabled ? data.seatingAreaId : null;
+    const timeChanged =
+      new Date(existingRow.reservation_start).getTime() !==
+      new Date(data.reservationStart).getTime();
+    const partyChanged = existingRow.party_size !== data.partySize;
+    const seatingChanged = (existingRow.seating_area_id ?? null) !== nextSeatingAreaId;
+
+    if (timeChanged || partyChanged || seatingChanged) {
+      const start = new Date(data.reservationStart);
+      const now = Date.now();
+      if (timeChanged && start.getTime() <= now) {
+        throw new Error("Choose a future reservation time");
+      }
+      if (
+        timeChanged &&
+        start.getTime() >
+          advanceBookingCutoffMs(restaurant.timezone, restaurant.reservation_advance_days, now)
+      ) {
+        throw new Error(`Bookings open ${restaurant.reservation_advance_days} days ahead`);
+      }
+      if (data.partySize > restaurant.reservation_max_party_size) {
+        throw new Error(`Bookings are limited to ${restaurant.reservation_max_party_size} guests`);
+      }
+      const [{ data: openingHours, error: hoursError }, { data: specialDates, error: datesError }] =
+        await Promise.all([
+          context.supabase.from("opening_hours").select("*").eq("restaurant_id", data.restaurantId),
+          context.supabase
+            .from("reservation_special_dates")
+            .select("*")
+            .eq("restaurant_id", data.restaurantId),
+        ]);
+      if (hoursError) throw new Error(hoursError.message);
+      if (datesError) throw new Error(datesError.message);
+
+      validateAdvancedBooking({
+        start: data.reservationStart,
+        partySize: data.partySize,
+        minPartySize: restaurant.reservation_min_party_size,
+        maxPartySize: restaurant.reservation_max_party_size,
+        noticeMinutes: timeChanged ? restaurant.reservation_notice_minutes : 0,
+        timezone: restaurant.timezone,
+        openingHours,
+        specialDates,
+        ...(timeChanged ? {} : { nowMs: Math.min(now, start.getTime() - 60_000) }),
+      });
+
+      const { windowStart, slotEnd } = getOverlapWindowBounds(
+        data.reservationStart,
+        restaurant.reservation_slot_minutes,
+      );
+      const { data: overlapping, error: overlapError } = await context.supabase
+        .from("reservations")
+        .select("party_size, seating_area_id")
+        .eq("restaurant_id", data.restaurantId)
+        .neq("id", data.reservationId)
+        .in("status", ["pending", "confirmed", "arrived"])
+        .gt("reservation_start", windowStart)
+        .lt("reservation_start", slotEnd);
+      if (overlapError) throw new Error(overlapError.message);
+      const booked = overlapping.reduce((total, item) => total + item.party_size, 0);
+      if (booked + data.partySize > restaurant.reservation_capacity) {
+        throw new Error("That time slot does not have enough capacity");
+      }
+
+      if (nextSeatingAreaId) {
+        const { data: area } = await context.supabase
+          .from("seating_areas")
+          .select("id, capacity, active")
+          .eq("id", nextSeatingAreaId)
+          .eq("restaurant_id", data.restaurantId)
+          .maybeSingle();
+        if (!area || !area.active) {
+          throw new Error("That seating area is unavailable");
+        }
+        const areaBooked = overlapping
+          .filter((item) => item.seating_area_id === area.id)
+          .reduce((total, item) => total + item.party_size, 0);
+        if (areaBooked + data.partySize > area.capacity) {
+          throw new Error("That seating area does not have enough capacity");
+        }
+      }
+    }
+
+    const { data: updated, error: updateError } = await context.supabase
+      .from("reservations")
+      .update({
+        customer_name: data.customerName,
+        customer_phone: data.customerPhone,
+        customer_email: data.customerEmail,
+        custom_answer: data.customAnswer,
+        seating_area_id: nextSeatingAreaId,
+        reservation_start: data.reservationStart,
+        party_size: data.partySize,
+        notes: data.notes,
+      })
+      .eq("id", data.reservationId)
+      .eq("restaurant_id", data.restaurantId)
+      .select("*")
+      .single();
+    if (updateError) throw new Error(updateError.message);
+    return updated;
   });
 
 export const updateReservationStatus = createServerFn({ method: "POST" })

@@ -20,6 +20,7 @@ import {
   type PayoutStatus,
   PERIOD_LABELS,
   formatMoneyTotals,
+  formatStripeFeeBreakdown,
   nextPayout,
   paidOutTotal,
   parsePeriod,
@@ -171,7 +172,12 @@ function FinancePage() {
     {
       label: "Stripe fees charged",
       value: formatMoneyTotals(salesSummary.stripeFee),
-      hint: "Reported directly by Stripe",
+      hint: formatStripeFeeBreakdown(
+        salesSummary.processingFee,
+        salesSummary.taxFee,
+        salesSummary.gross,
+        salesSummary.stripeFee,
+      ),
       icon: Percent,
     },
     {
@@ -362,7 +368,16 @@ function FinancePage() {
                         {formatMoney(charge.grossCents, charge.currency)}
                       </td>
                       <td className="px-5 py-3 text-muted-foreground">
-                        −{formatMoney(charge.stripeFeeCents, charge.currency)}
+                        <span className="font-medium text-foreground">
+                          −{formatMoney(charge.stripeFeeCents, charge.currency)}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {formatMoney(charge.processingFeeCents, charge.currency)} fee
+                          {charge.taxFeeCents > 0
+                            ? ` + ${formatMoney(charge.taxFeeCents, charge.currency)} GST`
+                            : ""}
+                          {charge.cardCountry ? ` · ${charge.cardCountry} card` : ""}
+                        </span>
                       </td>
                       <td className="px-5 py-3 font-semibold text-primary">
                         {formatMoney(charge.netCents, charge.currency)}

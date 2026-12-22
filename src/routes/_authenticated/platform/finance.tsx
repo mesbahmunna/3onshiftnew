@@ -10,6 +10,7 @@ import {
   type FinancePeriod,
   PERIOD_LABELS,
   formatMoneyTotals,
+  formatStripeFeeBreakdown,
   parsePeriod,
 } from "@/lib/finance-rules";
 import { adminRefreshPayoutAccount, getAdminFinance } from "@/lib/finance.functions";
@@ -194,7 +195,14 @@ function AdminFinancePage() {
               <p className="mt-3 text-2xl font-semibold tracking-tight">
                 {formatMoneyTotals(query.data.salesSummary.stripeFee)}
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">Reported by Stripe per order</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {formatStripeFeeBreakdown(
+                  query.data.salesSummary.processingFee,
+                  query.data.salesSummary.taxFee,
+                  query.data.salesSummary.gross,
+                  query.data.salesSummary.stripeFee,
+                )}
+              </p>
             </div>
             <div className="rounded-2xl border bg-card p-5">
               <p className="text-sm font-medium text-muted-foreground">
@@ -384,7 +392,16 @@ function AdminFinancePage() {
                         {formatMoney(charge.grossCents, charge.currency)}
                       </td>
                       <td className="px-5 py-3 text-muted-foreground">
-                        −{formatMoney(charge.stripeFeeCents, charge.currency)}
+                        <span className="font-medium text-foreground">
+                          −{formatMoney(charge.stripeFeeCents, charge.currency)}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {formatMoney(charge.processingFeeCents, charge.currency)} fee
+                          {charge.taxFeeCents > 0
+                            ? ` + ${formatMoney(charge.taxFeeCents, charge.currency)} GST`
+                            : ""}
+                          {charge.cardCountry ? ` · ${charge.cardCountry} card` : ""}
+                        </span>
                       </td>
                       <td className="px-5 py-3 font-semibold text-primary">
                         {formatMoney(charge.netCents, charge.currency)}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type OrderChargeLine,
   type PayoutLine,
+  formatStripeFeeBreakdown,
   nextPayout,
   paidOutTotal,
   parsePeriod,
@@ -81,6 +82,9 @@ describe("finance rules", () => {
       currency: "aud",
       grossCents: 12000,
       stripeFeeCents: 450,
+      processingFeeCents: 409,
+      taxFeeCents: 41,
+      cardCountry: "US",
       netCents: 11550,
       paidAt: "2026-12-22T04:00:00.000Z",
       settlementTarget: "platform_held",
@@ -94,6 +98,8 @@ describe("finance rules", () => {
         currency: "nzd",
         grossCents: 5000,
         stripeFeeCents: 200,
+        processingFeeCents: 182,
+        taxFeeCents: 18,
         netCents: 4800,
       },
     ]);
@@ -106,6 +112,14 @@ describe("finance rules", () => {
       { currency: "aud", cents: 900 },
       { currency: "nzd", cents: 200 },
     ]);
+    expect(summary.processingFee).toEqual([
+      { currency: "aud", cents: 818 },
+      { currency: "nzd", cents: 182 },
+    ]);
+    expect(summary.taxFee).toEqual([
+      { currency: "aud", cents: 82 },
+      { currency: "nzd", cents: 18 },
+    ]);
     expect(summary.net).toEqual([
       { currency: "aud", cents: 23100 },
       { currency: "nzd", cents: 4800 },
@@ -114,5 +128,13 @@ describe("finance rules", () => {
       { currency: "aud", cents: 11550 },
       { currency: "nzd", cents: 4800 },
     ]);
+    expect(
+      formatStripeFeeBreakdown(
+        [{ currency: "aud", cents: 818 }],
+        [{ currency: "aud", cents: 82 }],
+        [{ currency: "aud", cents: 24000 }],
+        [{ currency: "aud", cents: 900 }],
+      ),
+    ).toBe("$8.18 processing + $0.82 GST + 3.75%");
   });
 });

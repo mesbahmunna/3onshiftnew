@@ -19,9 +19,15 @@ export const Route = createFileRoute("/reserve/$slug")({
   head: () => ({
     meta: [
       { title: "Reserve a table | 3onShift" },
-      { name: "description", content: "Choose a date, available time and party size for your restaurant table booking." },
+      {
+        name: "description",
+        content: "Choose a date, available time and party size for your restaurant table booking.",
+      },
       { property: "og:title", content: "Reserve a table | 3onShift" },
-      { property: "og:description", content: "Choose a date, available time and party size for your restaurant table booking." },
+      {
+        property: "og:description",
+        content: "Choose a date, available time and party size for your restaurant table booking.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -145,16 +151,19 @@ function PublicReservationPage() {
         </div>
       </header>
 
-      <div className="p-4">
+      <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">
         {unavailable ? (
           <div className="rounded-2xl border bg-muted/40 p-5 text-center text-sm text-muted-foreground">
             Online table reservations are currently paused. Please contact {displayName} directly.
           </div>
         ) : confirmed ? (
-          <div className="space-y-4 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-sm">
+          <div className="mx-auto max-w-md space-y-4 rounded-2xl border border-primary/30 bg-primary/5 p-5 text-sm">
             <div className="flex items-center gap-2 font-semibold text-primary">
               <CheckCircle2 className="size-5 shrink-0" />
-              {confirmed.status === "pending" ? "Awaiting restaurant approval" : "Booking confirmed"} · {confirmed.reservation_number}
+              {confirmed.status === "pending"
+                ? "Awaiting restaurant approval"
+                : "Booking confirmed"}{" "}
+              · {confirmed.reservation_number}
             </div>
             <dl className="space-y-1.5 text-xs text-muted-foreground">
               <div>
@@ -189,7 +198,6 @@ function PublicReservationPage() {
             accentColor={color}
             accentText={accentText}
             onConfirmed={setConfirmed}
-            className="rounded-2xl border bg-card p-3.5 text-sm shadow-sm"
           />
         )}
       </div>

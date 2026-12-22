@@ -76,6 +76,9 @@ export type OrderChargeLine = {
   currency: string;
   grossCents: number;
   stripeFeeCents: number;
+  processingFeeCents: number;
+  taxFeeCents: number;
+  cardCountry: string | null;
   netCents: number;
   paidAt: string;
   settlementTarget: "restaurant_payout" | "platform_held";
@@ -85,6 +88,8 @@ export type OrderChargeTotals = {
   count: number;
   gross: Money[];
   stripeFee: Money[];
+  processingFee: Money[];
+  taxFee: Money[];
   net: Money[];
   heldNet: Money[];
 };
@@ -97,6 +102,10 @@ export function summarizeOrderCharges(charges: ReadonlyArray<OrderChargeLine>): 
     stripeFee: sumByCurrency(
       charges.map((c) => ({ amount: c.stripeFeeCents, currency: c.currency })),
     ),
+    processingFee: sumByCurrency(
+      charges.map((c) => ({ amount: c.processingFeeCents, currency: c.currency })),
+    ),
+    taxFee: sumByCurrency(charges.map((c) => ({ amount: c.taxFeeCents, currency: c.currency }))),
     net: sumByCurrency(charges.map((c) => ({ amount: c.netCents, currency: c.currency }))),
     heldNet: sumByCurrency(
       charges
@@ -110,4 +119,30 @@ export function formatMoneyTotals(totals: ReadonlyArray<Money> | undefined): str
   if (!totals) return "—";
   if (totals.length === 0) return formatMoney(0, "aud");
   return totals.map((total) => formatMoney(total.cents, total.currency)).join(" + ");
+}
+
+/** Describes how Stripe broke down its fee (processing + GST tax + observed %) from reported figures. */
+export function formatStripeFeeBreakdown(
+  processingFee: ReadonlyArray<Money> | undefined,
+  taxFee: ReadonlyArray<Money> | undefined,
+  gross?: ReadonlyArray<Money> | undefined,
+  stripeFee?: ReadonlyArray<Money> | undefined,
+): string {
+  if (!processingFee || !taxFee || (processingFee.length === 0 && taxFee.length === 0)) {
+    return "Reported directly by Stripe";
+  }
+  const hasProcessing = processingFee.some((m) => m.cents > 0);
+  const hasTax = taxFee.some((m) => m.cents > 0);
+  const parts: string[] = [];
+  if (hasProcessing) parts.push(`${formatMoneyTotals(processingFee)} processing`);
+  if (hasTax) parts.push(`${formatMoneyTotals(taxFee)} GST`);
+  if (
+    gross?.length === 1 &&
+    stripeFee?.length === 1 &&
+    gross[0]!.currency === stripeFee[0]!.currency &&
+    gross[0]!.cents > 0
+  ) {
+    parts.push(`${((stripeFee[0]!.cents / gross[0]!.cents) * 100).toFixed(2)}%`);
+  }
+  return parts.length > 0 ? parts.join(" + ") : "Reported directly by Stripe";
 }

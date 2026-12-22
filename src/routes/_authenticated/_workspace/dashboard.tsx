@@ -13,7 +13,7 @@ import {
 import { PageHeading } from "@/components/app-shell";
 import { useRestaurant } from "@/components/restaurant-provider";
 import { useServiceRealtime } from "@/hooks/use-service-realtime";
-import { formatMoneyTotals } from "@/lib/finance-rules";
+import { formatMoneyTotals, formatStripeFeeBreakdown } from "@/lib/finance-rules";
 import { getRestaurantFinance } from "@/lib/finance.functions";
 import { paymentsEnvFromToken } from "@/lib/payout-rules";
 import { getCalls, getOrders, getReservations } from "@/lib/service.functions";
@@ -197,6 +197,14 @@ function DashboardPage() {
               <p className="text-xs font-medium text-muted-foreground">Stripe fees charged</p>
               <p className="mt-1.5 text-2xl font-semibold tracking-tight">
                 {formatMoneyTotals(finance.data?.salesSummary.stripeFee)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {formatStripeFeeBreakdown(
+                  finance.data?.salesSummary.processingFee,
+                  finance.data?.salesSummary.taxFee,
+                  finance.data?.salesSummary.gross,
+                  finance.data?.salesSummary.stripeFee,
+                )}
               </p>
             </div>
             <div className="rounded-2xl border bg-background p-4">

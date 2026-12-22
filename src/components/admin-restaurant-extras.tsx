@@ -17,7 +17,7 @@ import {
   getAdminRestaurantExtras,
 } from "@/lib/admin-restaurants.functions";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { formatMoneyTotals } from "@/lib/finance-rules";
+import { formatMoneyTotals, formatStripeFeeBreakdown } from "@/lib/finance-rules";
 import { getAdminRestaurantFinance } from "@/lib/finance.functions";
 import { formatDateTime } from "@/lib/format";
 import { paymentsEnvFromToken } from "@/lib/payout-rules";
@@ -495,6 +495,14 @@ export function AdminPayoutTab({
                 <p className="text-xs text-muted-foreground">Stripe fees charged</p>
                 <p className="mt-1 text-xl font-semibold">
                   {formatMoneyTotals(finance.data?.salesSummary.stripeFee)}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatStripeFeeBreakdown(
+                    finance.data?.salesSummary.processingFee,
+                    finance.data?.salesSummary.taxFee,
+                    finance.data?.salesSummary.gross,
+                    finance.data?.salesSummary.stripeFee,
+                  )}
                 </p>
               </div>
               <div className="rounded-xl border bg-background p-4">
