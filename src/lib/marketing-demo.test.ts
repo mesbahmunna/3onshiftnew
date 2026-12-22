@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MARKETING_DEMO_SLUG,
+  MARKETING_DEMO_WIDGET,
   demoReserveSrc,
   demoWidgetSrc,
   marketingDemoDisplay,
@@ -10,8 +11,12 @@ import {
 
 describe("marketing demo", () => {
   it("never relabels the demo restaurant: it appears with its own saved details", () => {
-    expect(marketingDemoDisplay({ slug: MARKETING_DEMO_SLUG, demoFlag: true, embedded: true })).toBeNull();
-    expect(marketingDemoDisplay({ slug: "another-restaurant", demoFlag: true, embedded: true })).toBeNull();
+    expect(
+      marketingDemoDisplay({ slug: MARKETING_DEMO_SLUG, demoFlag: true, embedded: true }),
+    ).toBeNull();
+    expect(
+      marketingDemoDisplay({ slug: "another-restaurant", demoFlag: true, embedded: true }),
+    ).toBeNull();
   });
 
   it("marketing embed addresses carry the explicit demo flag", () => {
@@ -26,6 +31,15 @@ describe("marketing demo", () => {
     expect(parseDemoFlag(false)).toBe(false);
     expect(parseDemoFlag("yes")).toBe(false);
     expect(parseDemoFlag(undefined)).toBe(false);
+  });
+
+  it("configures the Website Wizard demo widget script and ID", () => {
+    expect(MARKETING_DEMO_WIDGET).toEqual({
+      mode: "ghl",
+      widgetId: "6b28ca73052092fd60929efc",
+      scriptUrl: "https://widgets.leadconnectorhq.com/loader.js",
+      resourcesUrl: "https://widgets.leadconnectorhq.com/chat-widget/loader.js",
+    });
   });
 
   it("accepts only known demo modes", () => {

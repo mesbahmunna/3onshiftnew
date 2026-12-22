@@ -2,7 +2,14 @@
  * The public live demo runs on the owner's own restaurant, shown exactly as that restaurant set it up:
  * its real name, assistant name, greeting, menu and hours. Nothing is relabelled.
  */
-export const MARKETING_DEMO_SLUG = "namate-mel-6f864a";
+export const MARKETING_DEMO_SLUG = "abc-7044cf";
+
+export const MARKETING_DEMO_WIDGET = {
+  mode: "ghl",
+  widgetId: "6b28ca73052092fd60929efc",
+  scriptUrl: "https://widgets.leadconnectorhq.com/loader.js",
+  resourcesUrl: "https://widgets.leadconnectorhq.com/chat-widget/loader.js",
+} as const;
 
 /** Name used in marketing copy around the embeds; the embeds themselves show the restaurant's saved details. */
 export const MARKETING_DEMO_DISPLAY = { name: "ABC Pizza" } as const;

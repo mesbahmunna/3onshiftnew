@@ -3,7 +3,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { LoaderCircle, MessageSquare, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { deriveGhlResourcesUrl, type PublicGhlWebWidget } from "@/lib/ghl-widget";
-import { marketingDemoDisplay, parseDemoFlag } from "@/lib/marketing-demo";
+import {
+  MARKETING_DEMO_SLUG,
+  MARKETING_DEMO_WIDGET,
+  marketingDemoDisplay,
+  parseDemoFlag,
+} from "@/lib/marketing-demo";
 import { WIDGET_BRAND_NAME, contrastTextColor, normaliseHexColor } from "@/lib/widget-theme";
 
 export const Route = createFileRoute("/widget/$slug")({
@@ -100,7 +105,12 @@ function PublicWidgetPage() {
     );
   }
 
-  const ghlWidget = info.ghlWebWidget?.widgetId ? info.ghlWebWidget : null;
+  const ghlWidget =
+    demoFlag && slug === MARKETING_DEMO_SLUG
+      ? MARKETING_DEMO_WIDGET
+      : info.ghlWebWidget?.widgetId
+        ? info.ghlWebWidget
+        : null;
 
   return (
     <main className="flex h-screen flex-col bg-background text-foreground">
@@ -127,7 +137,7 @@ function PublicWidgetPage() {
         )}
       </header>
 
-      {info.widgetAllowed === false ? (
+      {info.widgetAllowed === false && !(demoFlag && slug === MARKETING_DEMO_SLUG) ? (
         <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
           Website chat and voice calls are not included in this restaurant&apos;s current plan.
         </div>
@@ -142,6 +152,7 @@ function PublicWidgetPage() {
           ghlWidget={ghlWidget}
           accentColor={color}
           accentText={accentText}
+          autoOpen={demoFlag}
         />
       ) : (
         <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
@@ -162,11 +173,13 @@ function WidgetGhlHosted({
   ghlWidget,
   accentColor,
   accentText,
+  autoOpen = false,
 }: {
   info: WidgetInfo;
-  ghlWidget: PublicGhlWebWidget;
+  ghlWidget: PublicGhlWebWidget & { resourcesUrl?: string };
   accentColor: string;
   accentText: string;
+  autoOpen?: boolean;
 }) {
   const [loaded, setLoaded] = useState(false);
   const [scriptError, setScriptError] = useState(false);
@@ -183,7 +196,10 @@ function WidgetGhlHosted({
     const script = document.createElement("script");
     script.src = ghlWidget.scriptUrl;
     script.async = true;
-    script.setAttribute("data-resources-url", deriveGhlResourcesUrl(ghlWidget.scriptUrl));
+    script.setAttribute(
+      "data-resources-url",
+      ghlWidget.resourcesUrl ?? deriveGhlResourcesUrl(ghlWidget.scriptUrl),
+    );
     script.setAttribute("data-widget-id", ghlWidget.widgetId);
     script.onload = () => setLoaded(true);
     script.onerror = () => setScriptError(true);
@@ -192,7 +208,37 @@ function WidgetGhlHosted({
       script.remove();
       document.querySelectorAll("chat-widget").forEach((el) => el.remove());
     };
-  }, [ghlWidget.scriptUrl, ghlWidget.widgetId]);
+  }, [ghlWidget.scriptUrl, ghlWidget.resourcesUrl, ghlWidget.widgetId]);
+
+  useEffect(() => {
+    if (!autoOpen || !loaded) return;
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      const lc = (
+        window as unknown as {
+          leadConnector?: { chatWidget?: { openWidget?: () => void } };
+        }
+      ).leadConnector;
+      if (lc?.chatWidget?.openWidget) {
+        lc.chatWidget.openWidget();
+        window.clearInterval(timer);
+        return;
+      }
+      const launcher = document
+        .querySelector("chat-widget")
+        ?.shadowRoot?.querySelector<HTMLElement>("button");
+      if (launcher) {
+        launcher.click();
+        window.clearInterval(timer);
+        return;
+      }
+      if (attempts >= 12) {
+        window.clearInterval(timer);
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [autoOpen, loaded]);
 
   function openGhlWidget() {
     const lc = (
