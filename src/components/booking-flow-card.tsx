@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   CalendarDays,
   CalendarPlus,
@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { todayYmdInTimezone } from "@/lib/restaurant-rules";
 import { cn } from "@/lib/utils";
+import { contrastTextColor, normaliseHexColor } from "@/lib/widget-theme";
 import {
   buildBookingIcsContent,
   buildGoogleCalendarUrl,
@@ -64,9 +65,8 @@ export function BookingStepIndicator({
   accentText?: string | undefined;
   thirdLabel?: string | undefined;
 }) {
-  const useCustomAccent = Boolean(accentColor && accentColor !== "#0f172a");
-  const activeBg = useCustomAccent ? accentColor : "#0d1424";
-  const activeFg = useCustomAccent ? accentText || "#ffffff" : "#ffffff";
+  const activeBg = normaliseHexColor(accentColor, "#0d1424");
+  const activeFg = accentText || contrastTextColor(activeBg);
   const steps: Array<{ num: 1 | 2 | 3; label: string }> = [
     { num: 1, label: "Date" },
     { num: 2, label: "Details" },
@@ -76,14 +76,14 @@ export function BookingStepIndicator({
   return (
     <nav
       aria-label="Booking steps"
-      className="mx-auto mb-3 flex w-full max-w-[420px] items-center justify-between gap-2 px-1"
+      className="mx-auto mb-3 flex w-full max-w-[420px] items-center justify-center gap-2.5 px-1"
     >
       {steps.map((item, idx) => {
         const isDone = step > item.num || (step === 3 && item.num === 3);
         const isCurrent = step === item.num;
         return (
-          <div key={item.num} className="flex min-w-0 flex-1 items-center gap-2">
-            <div className="flex min-w-0 items-center gap-2">
+          <Fragment key={item.num}>
+            <div className="flex shrink-0 items-center gap-1.5">
               <span
                 className={cn(
                   "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors",
@@ -103,7 +103,7 @@ export function BookingStepIndicator({
               </span>
               <span
                 className={cn(
-                  "truncate text-xs font-semibold",
+                  "whitespace-nowrap text-xs font-semibold",
                   isCurrent || isDone ? "text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -113,12 +113,12 @@ export function BookingStepIndicator({
             {idx < steps.length - 1 && (
               <div
                 className={cn(
-                  "h-px flex-1 transition-colors",
+                  "h-px w-8 shrink-0 transition-colors sm:w-10",
                   step > item.num ? "bg-foreground/35" : "bg-border",
                 )}
               />
             )}
-          </div>
+          </Fragment>
         );
       })}
     </nav>
@@ -392,10 +392,10 @@ export function BookingFlowCard({
     month: "short",
     year: "numeric",
   });
-  const buttonStyle =
-    accentColor && accentColor !== "#0f172a"
-      ? { backgroundColor: accentColor, color: accentText }
-      : { backgroundColor: "#0d1424", color: "#ffffff" };
+  const brandBg = normaliseHexColor(accentColor, "#0d1424");
+  const brandFg = accentText || contrastTextColor(brandBg);
+  const brandLinkColor = brandFg === "#ffffff" ? brandBg : undefined;
+  const buttonStyle = { backgroundColor: brandBg, color: brandFg };
   const thirdStepLabel = info.requiresApproval ? "Submitted" : "Confirmed";
 
   if (step === 1) {
@@ -403,15 +403,18 @@ export function BookingFlowCard({
       <div className={cn("w-full", className)}>
         <BookingStepIndicator
           step={1}
-          accentColor={accentColor}
-          accentText={accentText}
+          accentColor={brandBg}
+          accentText={brandFg}
           thirdLabel={thirdStepLabel}
         />
 
         {/* Step 1: SELECT DATE Calendar Card */}
         <div className="mx-auto w-full max-w-[420px] rounded-2xl border bg-card p-4 shadow-sm">
-          <div className="rounded-xl bg-[#0d1424] px-4 py-3 text-white">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
+          <div
+            className="rounded-xl px-4 py-3"
+            style={{ backgroundColor: brandBg, color: brandFg }}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wider opacity-75">
               SELECT DATE
             </p>
             <p className="mt-0.5 text-xl font-bold tracking-tight">{monthLabel}</p>
@@ -474,10 +477,11 @@ export function BookingFlowCard({
                   onClick={() => handleSelectDate(date)}
                   aria-label={ymd}
                   aria-pressed={isSelected}
+                  style={isSelected ? { backgroundColor: brandBg, color: brandFg } : undefined}
                   className={cn(
                     "flex h-10 items-center justify-center rounded-lg text-sm transition-colors",
                     isSelected
-                      ? "bg-[#0d1424] font-bold text-white shadow-sm"
+                      ? "font-bold shadow-sm"
                       : disabled
                         ? "cursor-not-allowed text-muted-foreground/45 line-through"
                         : "bg-muted/50 font-semibold text-foreground hover:bg-muted",
@@ -528,8 +532,8 @@ export function BookingFlowCard({
     <div className={cn("w-full", className)}>
       <BookingStepIndicator
         step={2}
-        accentColor={accentColor}
-        accentText={accentText}
+        accentColor={brandBg}
+        accentText={brandFg}
         thirdLabel={thirdStepLabel}
       />
 
@@ -577,6 +581,7 @@ export function BookingFlowCard({
               setBookingError(null);
               setStep(1);
             }}
+            style={brandLinkColor ? { color: brandLinkColor } : undefined}
             className="font-semibold text-primary hover:underline"
           >
             Change date
@@ -644,6 +649,7 @@ export function BookingFlowCard({
               <button
                 type="button"
                 onClick={() => setStep(1)}
+                style={brandLinkColor ? { color: brandLinkColor } : undefined}
                 className="font-semibold text-primary hover:underline"
               >
                 Pick another date

@@ -15,7 +15,7 @@ export async function getPublicWidgetRestaurant(slug: string) {
   const { data: restaurant, error } = await supabaseAdmin
     .from("restaurants")
     .select(
-      "id, name, slug, phone, pickup_preparation_minutes, delivery_eta_minutes, created_by, ai_paused, receptionist_name, greeting, cuisine_type, suburb, state, timezone, voice, pickup_enabled, delivery_enabled, reservations_enabled, reservation_max_party_size, reservation_advance_days, reservation_slot_minutes, reservation_capacity, reservation_min_party_size, reservation_notice_minutes, reservation_requires_approval, reservation_custom_question, reservation_question_required, reservation_guest_email_required, reservation_self_service_enabled, reservation_seating_enabled",
+      "id, name, slug, phone, pickup_preparation_minutes, delivery_eta_minutes, created_by, ai_paused, receptionist_name, greeting, cuisine_type, suburb, state, timezone, voice, pickup_enabled, delivery_enabled, reservations_enabled, reservation_max_party_size, reservation_advance_days, reservation_slot_minutes, reservation_capacity, reservation_min_party_size, reservation_notice_minutes, reservation_requires_approval, reservation_custom_question, reservation_question_required, reservation_guest_email_required, reservation_self_service_enabled, reservation_seating_enabled, reservation_color",
     )
     .eq("slug", slug)
     .maybeSingle();

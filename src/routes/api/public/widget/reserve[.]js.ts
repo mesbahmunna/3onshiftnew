@@ -8,7 +8,8 @@ export const Route = createFileRoute("/api/public/widget/reserve.js")({
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const slug = url.searchParams.get("restaurant")?.trim() ?? "";
-        const color = normaliseHexColor(url.searchParams.get("color"));
+        const rawColor = url.searchParams.get("color")?.trim();
+        const color = rawColor ? normaliseHexColor(rawColor) : undefined;
         const script = buildReservationEmbedScript({
           origin: url.origin,
           slug,

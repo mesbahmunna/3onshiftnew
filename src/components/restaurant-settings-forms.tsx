@@ -16,6 +16,7 @@ import { generateAgentPrompt } from "@/lib/agent-prompt.functions";
 import { AGENT_PROMPT_MAX_LENGTH } from "@/lib/agent-prompt";
 import { getDeliveryAreas, saveDeliveryAreas } from "@/lib/menu.functions";
 import { AUSTRALIAN_STATES, STATE_TIMEZONES } from "@/lib/format";
+import { WIDGET_COLOR_PRESETS, normaliseHexColor } from "@/lib/widget-theme";
 
 export function RestaurantDetailsForm({ onSaved }: { onSaved?: () => void }) {
   const { restaurant, refresh } = useRestaurant();
@@ -316,6 +317,7 @@ export function ReservationRulesForm({ onSaved }: { onSaved?: () => void }) {
     reservation_guest_email_required: restaurant?.reservation_guest_email_required ?? false,
     reservation_self_service_enabled: restaurant?.reservation_self_service_enabled ?? true,
     reservation_change_notice_minutes: restaurant?.reservation_change_notice_minutes ?? 60,
+    reservation_color: normaliseHexColor(restaurant?.reservation_color, "#0d1424"),
     notification_email: restaurant?.notification_email ?? "",
   });
   useEffect(() => {
@@ -332,6 +334,7 @@ export function ReservationRulesForm({ onSaved }: { onSaved?: () => void }) {
       reservation_guest_email_required: restaurant.reservation_guest_email_required,
       reservation_self_service_enabled: restaurant.reservation_self_service_enabled,
       reservation_change_notice_minutes: restaurant.reservation_change_notice_minutes,
+      reservation_color: normaliseHexColor(restaurant.reservation_color, "#0d1424"),
       notification_email: restaurant.notification_email ?? "",
     });
   }, [restaurant]);
@@ -359,6 +362,7 @@ export function ReservationRulesForm({ onSaved }: { onSaved?: () => void }) {
           reservation_guest_email_required: form.reservation_guest_email_required,
           reservation_self_service_enabled: form.reservation_self_service_enabled,
           reservation_change_notice_minutes: form.reservation_change_notice_minutes,
+          reservation_color: normaliseHexColor(form.reservation_color, "#0d1424"),
           notification_email: trimmedEmail,
         },
       });
@@ -375,85 +379,185 @@ export function ReservationRulesForm({ onSaved }: { onSaved?: () => void }) {
   }
   return (
     <div>
-    <form onSubmit={save} className="space-y-6">
-      <fieldset disabled={saving} className="space-y-6">
-      <label className="flex items-center justify-between gap-4 rounded-lg border bg-muted/30 p-4">
-        <div>
-          <p className="text-sm font-semibold">Accept online &amp; AI table bookings</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Allow guests to book tables via your website embed, chat widget, and AI phone calls.
-          </p>
-        </div>
-        <Switch
-          aria-label="Accept online and AI table bookings"
-          checked={form.reservations_enabled}
-          onCheckedChange={(checked) => setForm({ ...form, reservations_enabled: checked })}
-        />
-      </label>
+      <form onSubmit={save} className="space-y-6">
+        <fieldset disabled={saving} className="space-y-6">
+          <label className="flex items-center justify-between gap-4 rounded-lg border bg-muted/30 p-4">
+            <div>
+              <p className="text-sm font-semibold">Accept online &amp; AI table bookings</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Allow guests to book tables via your website embed, chat widget, and AI phone calls.
+              </p>
+            </div>
+            <Switch
+              aria-label="Accept online and AI table bookings"
+              checked={form.reservations_enabled}
+              onCheckedChange={(checked) => setForm({ ...form, reservations_enabled: checked })}
+            />
+          </label>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Minimum guest">
-          <Input type="number" required min={1} max={form.reservation_max_party_size} value={form.reservation_min_party_size} onChange={(e) => setForm({ ...form, reservation_min_party_size: Number(e.target.value) })} />
-        </Field>
-        <Field label="Lead-time notice (minutes)">
-          <Input type="number" required min={0} max={10080} value={form.reservation_notice_minutes} onChange={(e) => setForm({ ...form, reservation_notice_minutes: Number(e.target.value) })} />
-        </Field>
-        <Field label="Maximum guest">
-          <Input
-            required
-            type="number"
-            min={1}
-            max={100}
-            value={form.reservation_max_party_size}
-            onChange={(e) =>
-              setForm({ ...form, reservation_max_party_size: Number(e.target.value) })
-            }
-          />
-        </Field>
-        <Field label="Advance booking window (days)">
-          <Input
-            required
-            type="number"
-            min={1}
-            max={365}
-            value={form.reservation_advance_days}
-            onChange={(e) => setForm({ ...form, reservation_advance_days: Number(e.target.value) })}
-          />
-        </Field>
-        <div className="sm:col-span-2">
-          <Label htmlFor="reservation-notify-email" className="mb-2 block">
-            Booking notification email
-          </Label>
-          <Input
-            id="reservation-notify-email"
-            required
-            type="email"
-            value={form.notification_email}
-            onChange={(e) => setForm({ ...form, notification_email: e.target.value })}
-            placeholder="bookings@yourrestaurant.com"
-          />
-          <p className="mt-1 text-xs text-muted-foreground">Booking alerts are emailed here. Choose which ones under Settings, Notifications.</p>
-        </div>
-      </div>
-      <div className="space-y-4 border-t pt-5">
-        {([
-          ["reservation_requires_approval", "Require approval before confirming guest bookings"],
-          ["reservation_guest_email_required", "Require guest email addresses"],
-          ["reservation_self_service_enabled", "Allow guests to reschedule or cancel"],
-        ] as const).map(([key, label]) => <label key={key} className="flex items-center justify-between gap-4 text-sm">{label}<Switch checked={form[key]} onCheckedChange={(checked) => setForm({ ...form, [key]: checked })} /></label>)}
-        <Field label="Guest change cutoff (minutes before booking)">
-          <Input type="number" min={0} max={10080} required value={form.reservation_change_notice_minutes} onChange={(e) => setForm({ ...form, reservation_change_notice_minutes: Number(e.target.value) })} />
-        </Field>
-        <Field label="Custom booking question">
-          <Input maxLength={300} required={form.reservation_question_required} value={form.reservation_custom_question} onChange={(e) => setForm({ ...form, reservation_custom_question: e.target.value })} />
-        </Field>
-        <label className="flex items-center justify-between gap-4 text-sm">Require an answer<Switch checked={form.reservation_question_required} onCheckedChange={(checked) => setForm({ ...form, reservation_question_required: checked })} /></label>
-      </div>
-      </fieldset>
-      {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
-      <SaveButton saving={saving} label="Save reservation rules" />
-    </form>
-    <AdvancedReservationSettings />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Minimum guest">
+              <Input
+                type="number"
+                required
+                min={1}
+                max={form.reservation_max_party_size}
+                value={form.reservation_min_party_size}
+                onChange={(e) =>
+                  setForm({ ...form, reservation_min_party_size: Number(e.target.value) })
+                }
+              />
+            </Field>
+            <Field label="Lead-time notice (minutes)">
+              <Input
+                type="number"
+                required
+                min={0}
+                max={10080}
+                value={form.reservation_notice_minutes}
+                onChange={(e) =>
+                  setForm({ ...form, reservation_notice_minutes: Number(e.target.value) })
+                }
+              />
+            </Field>
+            <Field label="Maximum guest">
+              <Input
+                required
+                type="number"
+                min={1}
+                max={100}
+                value={form.reservation_max_party_size}
+                onChange={(e) =>
+                  setForm({ ...form, reservation_max_party_size: Number(e.target.value) })
+                }
+              />
+            </Field>
+            <Field label="Advance booking window (days)">
+              <Input
+                required
+                type="number"
+                min={1}
+                max={365}
+                value={form.reservation_advance_days}
+                onChange={(e) =>
+                  setForm({ ...form, reservation_advance_days: Number(e.target.value) })
+                }
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <Label htmlFor="reservation-notify-email" className="mb-2 block">
+                Booking notification email
+              </Label>
+              <Input
+                id="reservation-notify-email"
+                required
+                type="email"
+                value={form.notification_email}
+                onChange={(e) => setForm({ ...form, notification_email: e.target.value })}
+                placeholder="bookings@yourrestaurant.com"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Booking alerts are emailed here. Choose which ones under Settings, Notifications.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-4 border-t pt-5">
+            {(
+              [
+                [
+                  "reservation_requires_approval",
+                  "Require approval before confirming guest bookings",
+                ],
+                ["reservation_guest_email_required", "Require guest email addresses"],
+                ["reservation_self_service_enabled", "Allow guests to reschedule or cancel"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="flex items-center justify-between gap-4 text-sm">
+                {label}
+                <Switch
+                  checked={form[key]}
+                  onCheckedChange={(checked) => setForm({ ...form, [key]: checked })}
+                />
+              </label>
+            ))}
+            <Field label="Guest change cutoff (minutes before booking)">
+              <Input
+                type="number"
+                min={0}
+                max={10080}
+                required
+                value={form.reservation_change_notice_minutes}
+                onChange={(e) =>
+                  setForm({ ...form, reservation_change_notice_minutes: Number(e.target.value) })
+                }
+              />
+            </Field>
+            <Field label="Custom booking question">
+              <Input
+                maxLength={300}
+                required={form.reservation_question_required}
+                value={form.reservation_custom_question}
+                onChange={(e) => setForm({ ...form, reservation_custom_question: e.target.value })}
+              />
+            </Field>
+            <label className="flex items-center justify-between gap-4 text-sm">
+              Require an answer
+              <Switch
+                checked={form.reservation_question_required}
+                onCheckedChange={(checked) =>
+                  setForm({ ...form, reservation_question_required: checked })
+                }
+              />
+            </label>
+
+            <div className="space-y-2 border-t pt-4">
+              <Label>Booking calendar brand colour</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { label: "Midnight", hex: "#0d1424" },
+                  ...WIDGET_COLOR_PRESETS.filter((p) => p.hex !== "#0f172a"),
+                ].map((preset) => (
+                  <button
+                    key={preset.hex}
+                    type="button"
+                    onClick={() => setForm({ ...form, reservation_color: preset.hex })}
+                    title={preset.label}
+                    aria-label={preset.label}
+                    style={{ backgroundColor: preset.hex }}
+                    className={`size-8 rounded-full border-2 transition-transform ${
+                      form.reservation_color === preset.hex
+                        ? "scale-110 border-foreground"
+                        : "border-white shadow-xs"
+                    }`}
+                  />
+                ))}
+                <label className="ml-1 inline-flex items-center gap-2 rounded-xl border bg-background px-2.5 py-1 text-xs">
+                  <input
+                    type="color"
+                    value={normaliseHexColor(form.reservation_color, "#0d1424")}
+                    onChange={(e) =>
+                      setForm({ ...form, reservation_color: e.target.value.toLowerCase() })
+                    }
+                    aria-label="Pick booking calendar colour"
+                    className="size-5 cursor-pointer border-0 bg-transparent p-0"
+                  />
+                  <span className="font-mono uppercase">{form.reservation_color}</span>
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Applied to your public booking page and embedded reservation calendar.
+              </p>
+            </div>
+          </div>
+        </fieldset>
+        {saveError && (
+          <p role="alert" className="text-sm text-destructive">
+            {saveError}
+          </p>
+        )}
+        <SaveButton saving={saving} label="Save reservation rules" />
+      </form>
+      <AdvancedReservationSettings />
     </div>
   );
 }
@@ -485,7 +589,11 @@ export function VoiceSettingsForm({ onSaved }: { onSaved?: () => void }) {
   const generate = useServerFn(generateAgentPrompt);
   const [generating, setGenerating] = useState(false);
   async function generateWithAi() {
-    if (form.agent_prompt.trim() && !window.confirm("Replace the current prompt with a new one written by AI?")) return;
+    if (
+      form.agent_prompt.trim() &&
+      !window.confirm("Replace the current prompt with a new one written by AI?")
+    )
+      return;
     setGenerating(true);
     try {
       const result = await generate({ data: { restaurantId: restaurant!.id } });
@@ -547,7 +655,13 @@ export function VoiceSettingsForm({ onSaved }: { onSaved?: () => void }) {
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor="agent-prompt">Prompt for agent</Label>
-          <Button type="button" variant="outline" size="sm" onClick={generateWithAi} disabled={generating}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={generateWithAi}
+            disabled={generating}
+          >
             {generating ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
             {generating ? "Writing…" : "Generate with AI"}
           </Button>
@@ -562,8 +676,9 @@ export function VoiceSettingsForm({ onSaved }: { onSaved?: () => void }) {
           placeholder="Training and instructions for your AI assistant: how to talk, what to recommend, things to know about your menu."
         />
         <p className="text-xs text-muted-foreground">
-          Used on phone calls, website chat and Talk. Generate with AI studies your restaurant details and menu and
-          writes this for you; edit it freely, then save. {form.agent_prompt.length}/{AGENT_PROMPT_MAX_LENGTH}
+          Used on phone calls, website chat and Talk. Generate with AI studies your restaurant
+          details and menu and writes this for you; edit it freely, then save.{" "}
+          {form.agent_prompt.length}/{AGENT_PROMPT_MAX_LENGTH}
         </p>
       </div>
       <Field label="Staff handover or callback number (+61)">

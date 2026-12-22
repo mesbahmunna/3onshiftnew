@@ -65,6 +65,11 @@ const restaurantPatch = z.object({
   reservation_self_service_enabled: z.boolean().optional(),
   reservation_seating_enabled: z.boolean().optional(),
   reservation_change_notice_minutes: z.number().int().min(0).max(10080).optional(),
+  reservation_color: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Enter a valid 6-digit hex colour")
+    .optional(),
   sms_order_confirmation_enabled: z.boolean().optional(),
   call_recording_enabled: z.boolean().optional(),
   call_recording_retention_days: z.union([z.literal(30), z.literal(90)]).optional(),
@@ -108,7 +113,14 @@ export const getWorkspace = createServerFn({ method: "GET" })
         const restaurant = restaurants.find((item) => item.id === id);
         const membership = memberships.find((item) => item.restaurant_id === id);
         return restaurant && membership
-          ? [{ ...restaurant, role: membership.role, packageId: parsePlanId(restaurant.package), subscription: null }]
+          ? [
+              {
+                ...restaurant,
+                role: membership.role,
+                packageId: parsePlanId(restaurant.package),
+                subscription: null,
+              },
+            ]
           : [];
       }),
     };
@@ -123,7 +135,9 @@ export const createRestaurant = createServerFn({ method: "POST" })
     }),
   )
   .handler(async () => {
-    throw new Error("Restaurant accounts are provisioned by 3onShift. Please contact us to add a venue.");
+    throw new Error(
+      "Restaurant accounts are provisioned by 3onShift. Please contact us to add a venue.",
+    );
   });
 
 export const completeTemporaryPasswordChange = createServerFn({ method: "POST" })
@@ -146,7 +160,9 @@ export const completeTemporaryPasswordChange = createServerFn({ method: "POST" }
       .update({ must_change_password: false, cleared_at: new Date().toISOString() })
       .eq("user_id", context.userId);
     if (clearErr) {
-      throw new Error("Password updated, but could not clear temporary password requirement. Try again.");
+      throw new Error(
+        "Password updated, but could not clear temporary password requirement. Try again.",
+      );
     }
     return { updated: true };
   });

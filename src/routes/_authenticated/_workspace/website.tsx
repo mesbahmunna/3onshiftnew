@@ -72,6 +72,7 @@ function WebsiteIntegrationPage() {
         slug={r.slug}
         reservationsEnabled={r.reservations_enabled}
         aiPaused={r.ai_paused}
+        bookingColor={r.reservation_color}
       />
     </div>
   );

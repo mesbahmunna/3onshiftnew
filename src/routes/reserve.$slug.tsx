@@ -13,10 +13,13 @@ import { marketingDemoDisplay, parseDemoFlag } from "@/lib/marketing-demo";
 import { WIDGET_BRAND_NAME, contrastTextColor, normaliseHexColor } from "@/lib/widget-theme";
 
 export const Route = createFileRoute("/reserve/$slug")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    color: normaliseHexColor(typeof search["color"] === "string" ? search["color"] : undefined),
-    demo: parseDemoFlag(search["demo"]),
-  }),
+  validateSearch: (search: Record<string, unknown>) => {
+    const rawColor = typeof search["color"] === "string" ? search["color"].trim() : "";
+    return {
+      color: /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor.toLowerCase() : undefined,
+      demo: parseDemoFlag(search["demo"]),
+    };
+  },
   head: () => ({
     meta: [
       { title: "Reserve a table | 3onShift" },
@@ -48,6 +51,7 @@ type ReserveInfo = {
   maxPartySize: number;
   advanceDays: number;
   closedDays: number[];
+  bookingColor?: string | undefined;
 };
 
 function PublicReservationPage() {
@@ -59,12 +63,13 @@ function PublicReservationPage() {
   }, []);
   // Display-only label for the marketing demo embed; real booking pages are never relabelled.
   const demoDisplay = marketingDemoDisplay({ slug, demoFlag, embedded });
-  const accentText = contrastTextColor(color);
   const [info, setInfo] = useState<ReserveInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<ConfirmedReservation | null>(null);
   const [bookingKey, setBookingKey] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const effectiveColor = color ?? normaliseHexColor(info?.bookingColor, "#0d1424");
+  const accentText = contrastTextColor(effectiveColor);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,7 +151,7 @@ function PublicReservationPage() {
           <div className="w-full">
             <BookingStepIndicator
               step={3}
-              accentColor={color}
+              accentColor={effectiveColor}
               accentText={accentText}
               thirdLabel={confirmed.status === "pending" ? "Submitted" : "Confirmed"}
             />
@@ -199,12 +204,8 @@ function PublicReservationPage() {
                   />
                   <Button
                     type="button"
-                    className="h-10 w-full rounded-xl bg-[#0d1424] text-xs font-semibold text-white hover:bg-[#0d1424]/90"
-                    style={
-                      color && color !== "#0f172a"
-                        ? { backgroundColor: color, color: accentText }
-                        : undefined
-                    }
+                    className="h-10 w-full rounded-xl text-xs font-semibold hover:opacity-90"
+                    style={{ backgroundColor: effectiveColor, color: accentText }}
                     onClick={() => {
                       setConfirmed(null);
                       setBookingKey((k) => k + 1);
@@ -220,14 +221,14 @@ function PublicReservationPage() {
           <BookingFlowCard
             key={bookingKey}
             info={info}
-            accentColor={color}
+            accentColor={effectiveColor}
             accentText={accentText}
             onConfirmed={setConfirmed}
           />
         )}
       </div>
 
-      <footer className="border-t bg-card py-1.5 text-center text-[11px] text-muted-foreground">
+      <footer className="border-t py-1.5 text-center text-[11px] text-muted-foreground">
         Powered by <span className="font-semibold text-foreground">{WIDGET_BRAND_NAME}</span>
       </footer>
     </main>

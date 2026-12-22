@@ -1801,6 +1801,7 @@ export type Database = {
           reservation_advance_days: number
           reservation_capacity: number
           reservation_change_notice_minutes: number
+          reservation_color: string
           reservation_custom_question: string
           reservation_guest_email_required: boolean
           reservation_max_party_size: number
@@ -1859,6 +1860,7 @@ export type Database = {
           reservation_advance_days?: number
           reservation_capacity?: number
           reservation_change_notice_minutes?: number
+          reservation_color?: string
           reservation_custom_question?: string
           reservation_guest_email_required?: boolean
           reservation_max_party_size?: number
@@ -1916,6 +1918,7 @@ export type Database = {
           reservation_advance_days?: number
           reservation_capacity?: number
           reservation_change_notice_minutes?: number
+          reservation_color?: string
           reservation_custom_question?: string
           reservation_guest_email_required?: boolean
           reservation_max_party_size?: number
@@ -2365,6 +2368,7 @@ export type Database = {
           reservation_advance_days: number
           reservation_capacity: number
           reservation_change_notice_minutes: number
+          reservation_color: string
           reservation_custom_question: string
           reservation_guest_email_required: boolean
           reservation_max_party_size: number

@@ -238,6 +238,11 @@ const adminRestaurantPatch = z.object({
   reservation_guest_email_required: z.boolean().optional(),
   reservation_self_service_enabled: z.boolean().optional(),
   reservation_seating_enabled: z.boolean().optional(),
+  reservation_color: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Enter a valid 6-digit hex colour")
+    .optional(),
 });
 
 export const adminUpdateRestaurant = createServerFn({ method: "POST" })

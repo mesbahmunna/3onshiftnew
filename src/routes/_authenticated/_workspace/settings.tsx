@@ -147,6 +147,7 @@ function SettingsPage() {
               slug={restaurant!.slug}
               reservationsEnabled={restaurant!.reservations_enabled}
               aiPaused={restaurant!.ai_paused}
+              bookingColor={restaurant!.reservation_color}
             />
           </SettingsCard>
         )}

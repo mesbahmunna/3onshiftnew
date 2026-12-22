@@ -35,4 +35,21 @@ describe("buildReservationEmbedScript", () => {
     );
     expect(iframe.style.height).toBe("640px");
   });
+
+  it("omits ?color= when no explicit override colour is supplied so the saved setting applies", () => {
+    const slot = document.createElement("div");
+    slot.id = "dineline-reservations";
+    document.body.appendChild(slot);
+
+    const code = buildReservationEmbedScript({
+      origin: "https://dineline.example",
+      slug: "mesbah",
+    });
+
+    new Function(code)();
+    const iframe = document
+      .getElementById("dineline-reservations-widget")!
+      .shadowRoot!.querySelector<HTMLIFrameElement>("iframe")!;
+    expect(iframe.src).toBe("https://dineline.example/reserve/mesbah");
+  });
 });

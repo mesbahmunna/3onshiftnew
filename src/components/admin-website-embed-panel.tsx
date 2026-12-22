@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Check, Clock, Copy, ExternalLink, Globe, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { adminUpdateRestaurant } from "@/lib/admin.functions";
 import { getGhlIntegration } from "@/lib/ghl.functions";
 import { PHONE_PUBLIC_ORIGIN } from "@/lib/phone-rules";
 import { WIDGET_COLOR_PRESETS, normaliseHexColor } from "@/lib/widget-theme";
@@ -21,7 +22,10 @@ function ColorSwatchPicker({
     <div className="space-y-2">
       <Label>{label}</Label>
       <div className="flex flex-wrap items-center gap-2">
-        {WIDGET_COLOR_PRESETS.map((preset) => (
+        {[
+          { label: "Midnight", hex: "#0d1424" },
+          ...WIDGET_COLOR_PRESETS.filter((p) => p.hex !== "#0f172a"),
+        ].map((preset) => (
           <button
             key={preset.hex}
             type="button"
@@ -58,23 +62,43 @@ export function AdminWebsiteEmbedPanel({
   slug,
   reservationsEnabled,
   aiPaused = false,
+  bookingColor,
 }: {
   restaurantId: string;
   slug: string;
   reservationsEnabled: boolean;
   aiPaused?: boolean;
+  bookingColor?: string | undefined;
 }) {
+  const queryClient = useQueryClient();
+  const savedReserveColor = normaliseHexColor(bookingColor, "#0d1424");
   const [copiedWidget, setCopiedWidget] = useState(false);
   const [copiedReserve, setCopiedReserve] = useState(false);
-  const [reserveColor, setReserveColor] = useState("#0f172a");
+  const [reserveColor, setReserveColor] = useState(savedReserveColor);
+
+  useEffect(() => {
+    setReserveColor(savedReserveColor);
+  }, [savedReserveColor]);
 
   const integrationQuery = useQuery({
     queryKey: ["ghl-integration", restaurantId],
     queryFn: () => getGhlIntegration({ data: { restaurantId } }),
   });
 
+  const saveColorMutation = useMutation({
+    mutationFn: (nextColor: string) =>
+      adminUpdateRestaurant({ data: { restaurantId, reservation_color: nextColor } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries();
+      toast.success("Booking calendar colour saved");
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "Could not save booking colour");
+    },
+  });
+
   const widgetReady = Boolean(integrationQuery.data?.enabled && integrationQuery.data?.webWidgetId);
-  const safeReserveColor = normaliseHexColor(reserveColor);
+  const safeReserveColor = normaliseHexColor(reserveColor, "#0d1424");
 
   const origin =
     typeof window !== "undefined" && window.location.origin
@@ -84,12 +108,15 @@ export function AdminWebsiteEmbedPanel({
   const embedCode = `<script src="${origin}/api/public/widget/embed.js?restaurant=${encodeURIComponent(slug)}" async></script>`;
   const directUrl = `${origin}/widget/${encodeURIComponent(slug)}`;
 
-  const reserveParams = new URLSearchParams({
-    restaurant: slug,
-    color: safeReserveColor,
-  });
+  const reserveParams = new URLSearchParams({ restaurant: slug });
+  if (safeReserveColor !== savedReserveColor) {
+    reserveParams.set("color", safeReserveColor);
+  }
   const reserveEmbedCode = `<div id="dineline-reservations"></div>\n<script src="${origin}/api/public/widget/reserve.js?${reserveParams.toString()}" async></script>`;
-  const reserveDirectUrl = `${origin}/reserve/${encodeURIComponent(slug)}?color=${encodeURIComponent(safeReserveColor)}`;
+  const reserveDirectUrl =
+    safeReserveColor !== savedReserveColor
+      ? `${origin}/reserve/${encodeURIComponent(slug)}?color=${encodeURIComponent(safeReserveColor)}`
+      : `${origin}/reserve/${encodeURIComponent(slug)}`;
 
   async function copyWidgetCode() {
     if (!widgetReady) return;
@@ -239,12 +266,27 @@ export function AdminWebsiteEmbedPanel({
             </span>
           </div>
 
-          <div className="rounded-xl border bg-muted/30 p-4">
+          <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
             <ColorSwatchPicker
               label="Booking header & button colour"
               value={safeReserveColor}
               onChange={setReserveColor}
             />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                Save to apply this colour to the public booking page and embed automatically.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={saveColorMutation.isPending || safeReserveColor === savedReserveColor}
+                onClick={() => saveColorMutation.mutate(safeReserveColor)}
+              >
+                {saveColorMutation.isPending && <LoaderCircle className="size-3.5 animate-spin" />}
+                {safeReserveColor === savedReserveColor ? "Saved" : "Save colour"}
+              </Button>
+            </div>
           </div>
 
           <div className="space-y-3">

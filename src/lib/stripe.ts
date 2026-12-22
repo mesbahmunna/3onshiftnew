@@ -19,12 +19,15 @@ export function getStripeEnvironment(): StripeEnv {
   return env;
 }
 
-let stripePromise: Promise<Stripe | null> | null = null;
+const stripePromises = new Map<string, Promise<Stripe | null>>();
 
-export function getStripe(): Promise<Stripe | null> {
-  if (!stripePromise) {
+export function getStripe(stripeAccount?: string | null): Promise<Stripe | null> {
+  const key = stripeAccount || "platform";
+  let cached = stripePromises.get(key);
+  if (!cached) {
     getStripeEnvironment();
-    stripePromise = loadStripe(clientToken as string);
+    cached = loadStripe(clientToken as string, stripeAccount ? { stripeAccount } : undefined);
+    stripePromises.set(key, cached);
   }
-  return stripePromise;
+  return cached;
 }

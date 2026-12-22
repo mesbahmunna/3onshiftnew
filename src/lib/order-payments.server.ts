@@ -231,6 +231,9 @@ async function markPaid(
   });
 }
 
+const stripeRequestOptions = (accountId: string | null): Stripe.RequestOptions | undefined =>
+  accountId ? { stripeAccount: accountId } : undefined;
+
 /** Asks Stripe about the payment page already opened for this link and records a completed payment. */
 async function reconcile(payment: PaymentRow): Promise<PaymentRow> {
   if (
@@ -240,7 +243,11 @@ async function reconcile(payment: PaymentRow): Promise<PaymentRow> {
   )
     return payment;
   const stripe = await resolveStripeClient(payment.environment);
-  const session = await stripe.checkout.sessions.retrieve(payment.stripe_checkout_session_id);
+  const session = await stripe.checkout.sessions.retrieve(
+    payment.stripe_checkout_session_id,
+    {},
+    stripeRequestOptions(payment.stripe_account_id),
+  );
   if (!sessionIsPaid(session)) return payment;
   await markPaid(payment, session);
   return { ...payment, status: "paid" };
@@ -251,6 +258,7 @@ export type PayPage =
   | {
       found: true;
       state: PayPageState | "wrong_site";
+      stripeAccountId: string | null;
       restaurantName: string;
       restaurantPhone: string;
       orderNumber: string;
@@ -293,6 +301,7 @@ export async function readPayPage(token: string): Promise<PayPage> {
   return {
     found: true,
     state: state === "open" && payment.environment !== buildPaymentsEnv() ? "wrong_site" : state,
+    stripeAccountId: payment.stripe_account_id ?? null,
     restaurantName: restaurant.name,
     restaurantPhone: restaurant.phone ?? "",
     orderNumber: order.order_number,
@@ -329,8 +338,13 @@ export async function startOrderCheckout(token: string): Promise<string> {
   if (state !== "open") throw new Error("This order can no longer be paid online.");
 
   const stripe = await resolveStripeClient(env);
+  const accountOptions = stripeRequestOptions(payment.stripe_account_id);
   if (payment.stripe_checkout_session_id) {
-    const existing = await stripe.checkout.sessions.retrieve(payment.stripe_checkout_session_id);
+    const existing = await stripe.checkout.sessions.retrieve(
+      payment.stripe_checkout_session_id,
+      {},
+      accountOptions,
+    );
     if (sessionIsPaid(existing)) {
       await markPaid(payment, existing);
       throw new Error("This order has already been paid.");
@@ -363,14 +377,10 @@ export async function startOrderCheckout(token: string): Promise<string> {
     ],
     payment_intent_data: {
       description: label,
-      // With a verified payout account the restaurant is the seller and receives the money;
-      // without one the payment stays in 3onShift's account to be passed on.
-      ...(payment.stripe_account_id
-        ? {
-            on_behalf_of: payment.stripe_account_id,
-            transfer_data: { destination: payment.stripe_account_id },
-            ...(payment.fee_cents > 0 ? { application_fee_amount: payment.fee_cents } : {}),
-          }
+      // Connected accounts with Stripe-owned negative-balance liability use direct charges (scoped
+      // via `{ stripeAccount }`) instead of destination charges (`transfer_data` / `on_behalf_of`).
+      ...(payment.stripe_account_id && payment.fee_cents > 0
+        ? { application_fee_amount: payment.fee_cents }
         : {}),
       metadata: { order_id: payment.order_id, restaurant_id: payment.restaurant_id },
     },
@@ -387,7 +397,7 @@ export async function startOrderCheckout(token: string): Promise<string> {
   try {
     session = await stripe.checkout.sessions.create(
       { ...baseSessionParams, automatic_tax: { enabled: true } },
-      { idempotencyKey: idempotencyBase },
+      { idempotencyKey: idempotencyBase, ...accountOptions },
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -400,6 +410,7 @@ export async function startOrderCheckout(token: string): Promise<string> {
     }
     session = await stripe.checkout.sessions.create(baseSessionParams, {
       idempotencyKey: `${idempotencyBase}-no-tax`,
+      ...accountOptions,
     });
   }
   if (!session.client_secret) throw new Error("Stripe did not open the payment form.");

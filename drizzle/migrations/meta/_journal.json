@@ -211,6 +211,13 @@
       "when": 1797658107144,
       "tag": "0029_shared_ai_instructions",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797926900000,
+      "tag": "0030_reservation_color",
+      "breakpoints": true
     }
   ]
 }

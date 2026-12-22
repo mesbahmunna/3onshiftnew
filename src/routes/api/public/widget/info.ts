@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getPublicWidgetRestaurant } from "@/lib/widget.server";
+import { normaliseHexColor } from "@/lib/widget-theme";
 
 export const Route = createFileRoute("/api/public/widget/info")({
   server: {
@@ -38,6 +39,7 @@ export const Route = createFileRoute("/api/public/widget/info")({
             specialDates: restaurant.specialDates,
             advanceDays: restaurant.reservation_advance_days,
             closedDays: restaurant.closedDays,
+            bookingColor: normaliseHexColor(restaurant.reservation_color, "#0d1424"),
           });
         } catch (error) {
           return Response.json(

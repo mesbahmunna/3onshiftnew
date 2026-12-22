@@ -126,9 +126,11 @@ export async function readOrderCharges(
     const settled = await Promise.all(
       batch.map(async (row) => {
         const intentId = row.stripe_payment_intent_id!;
-        const intent = await stripe.paymentIntents.retrieve(intentId, {
-          expand: ["latest_charge.balance_transaction"],
-        });
+        const intent = await stripe.paymentIntents.retrieve(
+          intentId,
+          { expand: ["latest_charge.balance_transaction"] },
+          row.stripe_account_id ? { stripeAccount: row.stripe_account_id } : undefined,
+        );
         const charge =
           intent.latest_charge && typeof intent.latest_charge === "object"
             ? intent.latest_charge

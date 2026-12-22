@@ -1,7 +1,11 @@
-export function buildReservationEmbedScript(opts: { origin: string; slug: string; color: string }) {
+export function buildReservationEmbedScript(opts: {
+  origin: string;
+  slug: string;
+  color?: string | undefined;
+}) {
   const safeOrigin = JSON.stringify(opts.origin);
   const safeSlug = JSON.stringify(opts.slug);
-  const safeColor = JSON.stringify(opts.color);
+  const safeColor = JSON.stringify(opts.color ?? "");
 
   return `(function () {
   var script = document.currentScript;
@@ -36,7 +40,7 @@ export function buildReservationEmbedScript(opts: { origin: string; slug: string
   var iframe = document.createElement("iframe");
   iframe.setAttribute("title", "Table reservations");
   iframe.setAttribute("loading", "lazy");
-  iframe.src = origin + "/reserve/" + encodeURIComponent(slug) + "?color=" + encodeURIComponent(color);
+  iframe.src = origin + "/reserve/" + encodeURIComponent(slug) + (color ? "?color=" + encodeURIComponent(color) : "");
   box.appendChild(iframe);
 
   root.appendChild(style);
