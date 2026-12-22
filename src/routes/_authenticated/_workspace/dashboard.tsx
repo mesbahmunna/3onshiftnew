@@ -6,11 +6,16 @@ import {
   CalendarDays,
   ClipboardList,
   PhoneCall,
+  Receipt,
   Settings,
+  Wallet,
 } from "lucide-react";
 import { PageHeading } from "@/components/app-shell";
 import { useRestaurant } from "@/components/restaurant-provider";
 import { useServiceRealtime } from "@/hooks/use-service-realtime";
+import { formatMoneyTotals } from "@/lib/finance-rules";
+import { getRestaurantFinance } from "@/lib/finance.functions";
+import { paymentsEnvFromToken } from "@/lib/payout-rules";
 import { getCalls, getOrders, getReservations } from "@/lib/service.functions";
 import { getMenu } from "@/lib/menu.functions";
 import { formatAud, formatDateTime } from "@/lib/format";
@@ -37,9 +42,12 @@ export const Route = createFileRoute("/_authenticated/_workspace/dashboard")({
   component: DashboardPage,
 });
 
+const paymentEnvironment = paymentsEnvFromToken(import.meta.env["VITE_PAYMENTS_CLIENT_TOKEN"]);
+
 function DashboardPage() {
-  const { restaurant } = useRestaurant();
+  const { restaurant, role } = useRestaurant();
   const id = restaurant!.id;
+  const isOwner = role === "owner";
   useServiceRealtime(id);
   const orders = useQuery({
     queryKey: ["orders", id],
@@ -56,6 +64,16 @@ function DashboardPage() {
   const menu = useQuery({
     queryKey: ["menu", id],
     queryFn: () => getMenu({ data: { restaurantId: id } }),
+  });
+  const finance = useQuery({
+    queryKey: ["finance", id, paymentEnvironment, "30d"],
+    queryFn: () => {
+      if (!paymentEnvironment) throw new Error("Payments aren't available yet.");
+      return getRestaurantFinance({
+        data: { restaurantId: id, environment: paymentEnvironment, period: "30d" },
+      });
+    },
+    enabled: isOwner && paymentEnvironment !== null,
   });
   const activeOrders =
     orders.data?.filter((order) => !["completed", "cancelled"].includes(order.status)) ?? [];
@@ -139,6 +157,57 @@ function DashboardPage() {
           </Link>
         ))}
       </div>
+      {isOwner && paymentEnvironment !== null && (
+        <section
+          aria-label="Online sales and Stripe summary"
+          className="mt-6 rounded-3xl border bg-card p-5 shadow-sm sm:p-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
+                <Wallet className="size-4" />
+              </span>
+              <div>
+                <h2 className="font-sans text-base font-semibold">
+                  Online sales &amp; Stripe fees (Last 30 days
+                  {paymentEnvironment === "sandbox" ? " · Test mode" : ""})
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {finance.data
+                    ? `${finance.data.salesSummary.count} paid online ${finance.data.salesSummary.count === 1 ? "order" : "orders"} reported by Stripe`
+                    : "Reading figures from Stripe…"}
+                </p>
+              </div>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/finance">
+                <Receipt className="size-3.5" />
+                Full finance <ArrowRight className="size-3.5" />
+              </Link>
+            </Button>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border bg-background p-4">
+              <p className="text-xs font-medium text-muted-foreground">Total sales (gross)</p>
+              <p className="mt-1.5 text-2xl font-semibold tracking-tight">
+                {formatMoneyTotals(finance.data?.salesSummary.gross)}
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-background p-4">
+              <p className="text-xs font-medium text-muted-foreground">Stripe fees charged</p>
+              <p className="mt-1.5 text-2xl font-semibold tracking-tight">
+                {formatMoneyTotals(finance.data?.salesSummary.stripeFee)}
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-background p-4">
+              <p className="text-xs font-medium text-muted-foreground">You receive (net)</p>
+              <p className="mt-1.5 text-2xl font-semibold tracking-tight text-primary">
+                {formatMoneyTotals(finance.data?.salesSummary.net)}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
       {restaurant!.onboarding_step < 4 && (
         <div className="mt-6 flex flex-col justify-between gap-4 rounded-3xl border bg-accent/45 p-5 sm:flex-row sm:items-center">
           <div>

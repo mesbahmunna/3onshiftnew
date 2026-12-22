@@ -5,7 +5,13 @@ import { useServerFn } from "@tanstack/react-start";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import type { Money } from "@/lib/finance-rules";
+import {
+  FINANCE_PERIODS,
+  type FinancePeriod,
+  PERIOD_LABELS,
+  formatMoneyTotals,
+  parsePeriod,
+} from "@/lib/finance-rules";
 import { adminRefreshPayoutAccount, getAdminFinance } from "@/lib/finance.functions";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { type PaymentsEnv, type PayoutState, paymentsEnvFromToken } from "@/lib/payout-rules";
@@ -15,9 +21,15 @@ const defaultEnvironment =
   paymentsEnvFromToken(import.meta.env["VITE_PAYMENTS_CLIENT_TOKEN"]) ?? "sandbox";
 
 export const Route = createFileRoute("/_authenticated/platform/finance")({
-  validateSearch: (search: Record<string, unknown>): { mode?: PaymentsEnv } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: PaymentsEnv; period?: FinancePeriod } => {
     const mode = search["mode"];
-    return mode === "sandbox" || mode === "live" ? { mode } : {};
+    const period = parsePeriod(search["period"]);
+    return {
+      ...(mode === "sandbox" || mode === "live" ? { mode } : {}),
+      ...(period !== "30d" ? { period } : {}),
+    };
   },
   head: () => ({
     meta: [
@@ -48,20 +60,19 @@ const stateCopy: Record<PayoutState, { label: string; className: string }> = {
 
 const modeLabel: Record<PaymentsEnv, string> = { sandbox: "Test", live: "Live" };
 
-function money(totals: Money[]) {
-  if (totals.length === 0) return formatMoney(0, "aud");
-  return totals.map((total) => formatMoney(total.cents, total.currency)).join(" + ");
-}
-
 function AdminFinancePage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const environment = search.mode ?? defaultEnvironment;
+  const period = search.period ?? "30d";
   const queryClient = useQueryClient();
   const refresh = useServerFn(adminRefreshPayoutAccount);
   const [refreshing, setRefreshing] = useState<string | null>(null);
-  const queryKey = ["admin-finance", environment];
-  const query = useQuery({ queryKey, queryFn: () => getAdminFinance({ data: { environment } }) });
+  const queryKey = ["admin-finance", environment, period];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => getAdminFinance({ data: { environment, period } }),
+  });
 
   async function refreshOne(restaurantId: string) {
     if (refreshing) return;
@@ -99,20 +110,49 @@ function AdminFinancePage() {
             kept separate.
           </p>
         </div>
-        <div className="flex gap-2" role="group" aria-label="Payment mode">
-          {(["sandbox", "live"] as const).map((mode) => (
-            <Button
-              key={mode}
-              size="sm"
-              variant={mode === environment ? "default" : "outline"}
-              aria-pressed={mode === environment}
-              onClick={() =>
-                void navigate({ to: ".", search: mode === defaultEnvironment ? {} : { mode } })
-              }
-            >
-              {modeLabel[mode]}
-            </Button>
-          ))}
+        <div className="flex flex-wrap gap-2">
+          <div className="flex gap-2" role="group" aria-label="Period">
+            {FINANCE_PERIODS.map((option) => (
+              <Button
+                key={option}
+                size="sm"
+                variant={option === period ? "default" : "outline"}
+                aria-pressed={option === period}
+                onClick={() =>
+                  void navigate({
+                    to: ".",
+                    search: {
+                      ...(environment !== defaultEnvironment ? { mode: environment } : {}),
+                      ...(option !== "30d" ? { period: option } : {}),
+                    },
+                  })
+                }
+              >
+                {PERIOD_LABELS[option]}
+              </Button>
+            ))}
+          </div>
+          <div className="flex gap-2" role="group" aria-label="Payment mode">
+            {(["sandbox", "live"] as const).map((mode) => (
+              <Button
+                key={mode}
+                size="sm"
+                variant={mode === environment ? "default" : "outline"}
+                aria-pressed={mode === environment}
+                onClick={() =>
+                  void navigate({
+                    to: ".",
+                    search: {
+                      ...(mode !== defaultEnvironment ? { mode } : {}),
+                      ...(period !== "30d" ? { period } : {}),
+                    },
+                  })
+                }
+              >
+                {modeLabel[mode]}
+              </Button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -131,23 +171,82 @@ function AdminFinancePage() {
         </div>
       ) : (
         <>
+          <section
+            aria-label="3onShift order sales and Stripe fees"
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            <div className="rounded-2xl border bg-card p-5">
+              <p className="text-sm font-medium text-muted-foreground">
+                Online order sales ({modeLabel[environment]})
+              </p>
+              <p className="mt-3 text-2xl font-semibold tracking-tight">
+                {formatMoneyTotals(query.data.salesSummary.gross)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {query.data.salesSummary.count} paid{" "}
+                {query.data.salesSummary.count === 1 ? "order" : "orders"} · {PERIOD_LABELS[period]}
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card p-5">
+              <p className="text-sm font-medium text-muted-foreground">
+                Stripe fees charged ({modeLabel[environment]})
+              </p>
+              <p className="mt-3 text-2xl font-semibold tracking-tight">
+                {formatMoneyTotals(query.data.salesSummary.stripeFee)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">Reported by Stripe per order</p>
+            </div>
+            <div className="rounded-2xl border bg-card p-5">
+              <p className="text-sm font-medium text-muted-foreground">
+                Net received ({modeLabel[environment]})
+              </p>
+              <p className="mt-3 text-2xl font-semibold tracking-tight text-primary">
+                {formatMoneyTotals(query.data.salesSummary.net)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Actual received after Stripe fees
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card p-5">
+              <p className="text-sm font-medium text-muted-foreground">
+                Held for restaurants ({modeLabel[environment]})
+              </p>
+              <p className="mt-3 text-2xl font-semibold tracking-tight">
+                {formatMoneyTotals(query.data.salesSummary.heldNet)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">Pending restaurant bank setup</p>
+            </div>
+          </section>
+
+          {query.data.chargesError && (
+            <p role="alert" className="rounded-xl bg-muted px-4 py-3 text-sm">
+              {query.data.chargesError}
+            </p>
+          )}
+
           <section aria-label="3onShift balance" className="grid gap-4 sm:grid-cols-2">
             {query.data.platform ? (
               <>
                 <div className="rounded-2xl border bg-card p-5">
                   <p className="text-sm font-medium text-muted-foreground">
-                    3onShift available ({modeLabel[environment]})
+                    Stripe account available ({modeLabel[environment]})
                   </p>
                   <p className="mt-3 text-2xl font-semibold tracking-tight">
-                    {money(query.data.platform.available)}
+                    {formatMoneyTotals(query.data.platform.available)}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Full balance on the configured Stripe account
                   </p>
                 </div>
                 <div className="rounded-2xl border bg-card p-5">
                   <p className="text-sm font-medium text-muted-foreground">
-                    3onShift on the way ({modeLabel[environment]})
+                    Stripe account pending ({modeLabel[environment]})
                   </p>
                   <p className="mt-3 text-2xl font-semibold tracking-tight">
-                    {money(query.data.platform.pending)}
+                    {formatMoneyTotals(query.data.platform.pending)}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Clearing on the configured Stripe account
                   </p>
                 </div>
               </>
@@ -247,10 +346,64 @@ function AdminFinancePage() {
             )}
           </section>
 
-          <p className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-            Guest payments aren't switched on yet, so sales, refunds and commission will appear here
-            once online order payment is built.
-          </p>
+          <section aria-labelledby="paid-orders-heading" className="rounded-2xl border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
+              <h2 id="paid-orders-heading" className="text-base font-semibold">
+                Paid 3onShift orders ({modeLabel[environment]})
+              </h2>
+              <p className="text-xs text-muted-foreground">{PERIOD_LABELS[period]}</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[44rem] text-left text-sm">
+                <thead className="text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-5 py-3 font-semibold">Order</th>
+                    <th className="px-5 py-3 font-semibold">Restaurant</th>
+                    <th className="px-5 py-3 font-semibold">Customer</th>
+                    <th className="px-5 py-3 font-semibold">Total sale</th>
+                    <th className="px-5 py-3 font-semibold">Stripe fee</th>
+                    <th className="px-5 py-3 font-semibold">Net received</th>
+                    <th className="px-5 py-3 font-semibold">Paid</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {query.data.charges.map((charge) => (
+                    <tr key={charge.orderId} className="border-t">
+                      <td className="px-5 py-3 font-medium">{charge.orderNumber}</td>
+                      <td className="px-5 py-3">
+                        <Link
+                          to="/platform/restaurants/$restaurantId"
+                          params={{ restaurantId: charge.restaurantId }}
+                          className="underline-offset-4 hover:underline"
+                        >
+                          {charge.restaurantName}
+                        </Link>
+                      </td>
+                      <td className="px-5 py-3">{charge.customerName}</td>
+                      <td className="px-5 py-3">
+                        {formatMoney(charge.grossCents, charge.currency)}
+                      </td>
+                      <td className="px-5 py-3 text-muted-foreground">
+                        −{formatMoney(charge.stripeFeeCents, charge.currency)}
+                      </td>
+                      <td className="px-5 py-3 font-semibold text-primary">
+                        {formatMoney(charge.netCents, charge.currency)}
+                      </td>
+                      <td className="px-5 py-3 text-muted-foreground">
+                        {formatDateTime(charge.paidAt)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {query.data.charges.length === 0 && (
+              <p className="px-5 py-8 text-center text-sm text-muted-foreground">
+                No paid online orders in {modeLabel[environment].toLowerCase()} mode for this
+                period.
+              </p>
+            )}
+          </section>
         </>
       )}
     </div>

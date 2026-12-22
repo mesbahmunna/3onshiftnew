@@ -17,7 +17,13 @@ import {
   getAdminRestaurantExtras,
 } from "@/lib/admin-restaurants.functions";
 import { downloadCsv, toCsv } from "@/lib/csv";
+import { formatMoneyTotals } from "@/lib/finance-rules";
+import { getAdminRestaurantFinance } from "@/lib/finance.functions";
 import { formatDateTime } from "@/lib/format";
+import { paymentsEnvFromToken } from "@/lib/payout-rules";
+
+const financeEnvironment =
+  paymentsEnvFromToken(import.meta.env["VITE_PAYMENTS_CLIENT_TOKEN"]) ?? "sandbox";
 
 type Extras = Awaited<ReturnType<typeof getAdminRestaurantExtras>>;
 
@@ -438,7 +444,7 @@ export function AdminReservationsTab({
   );
 }
 
-/** Payout account status for one restaurant. Figures live on the admin Finance page. */
+/** Payout account status and Stripe sales/fee summary for one restaurant. */
 export function AdminPayoutTab({
   restaurantId,
   canSeeFinance,
@@ -448,42 +454,96 @@ export function AdminPayoutTab({
 }) {
   const extras = useRestaurantExtras(restaurantId);
   const payouts: Extras["payouts"] = extras.data?.payouts ?? [];
+  const finance = useQuery({
+    queryKey: ["admin-restaurant-finance", restaurantId, financeEnvironment, "30d"],
+    queryFn: () =>
+      getAdminRestaurantFinance({
+        data: { restaurantId, environment: financeEnvironment, period: "30d" },
+      }),
+    enabled: canSeeFinance,
+  });
+
   return (
-    <section className="space-y-4 rounded-2xl border bg-card p-6 text-sm">
-      <h3 className="text-base font-semibold">Payout account</h3>
-      {extras.isLoading ? (
-        <LoaderCircle className="size-5 animate-spin text-primary" />
-      ) : payouts.length === 0 ? (
-        <p className="text-muted-foreground">This restaurant has not started payout setup.</p>
-      ) : (
-        <ul className="divide-y">
-          {payouts.map((account) => (
-            <li
-              key={account.environment}
-              className="grid gap-1 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]"
-            >
-              <span className="font-medium">
-                {account.environment === "live" ? "Live" : "Test"} account
+    <div className="space-y-4">
+      {canSeeFinance && (
+        <section className="space-y-4 rounded-2xl border bg-card p-6 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-semibold">
+              Online sales &amp; Stripe fees (Last 30 days ·{" "}
+              {financeEnvironment === "live" ? "Live" : "Test"})
+            </h3>
+            {finance.data && (
+              <span className="text-xs text-muted-foreground">
+                {finance.data.salesSummary.count} paid{" "}
+                {finance.data.salesSummary.count === 1 ? "order" : "orders"}
               </span>
-              <span className="text-muted-foreground">
-                {PAYOUT_STATE_LABELS[account.state] ?? account.state}
-                {account.requirementsDue > 0 &&
-                  ` · ${account.requirementsDue} detail${account.requirementsDue === 1 ? "" : "s"} still needed`}
-                {account.bankLast4 && ` · bank account ending ${account.bankLast4}`}
-                {account.checkedAt && ` · checked ${formatDateTime(account.checkedAt)}`}
-              </span>
-            </li>
-          ))}
-        </ul>
+            )}
+          </div>
+          {finance.isLoading ? (
+            <LoaderCircle className="size-5 animate-spin text-primary" />
+          ) : finance.data?.error ? (
+            <p className="text-muted-foreground">{finance.data.error}</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border bg-background p-4">
+                <p className="text-xs text-muted-foreground">Total sales (gross)</p>
+                <p className="mt-1 text-xl font-semibold">
+                  {formatMoneyTotals(finance.data?.salesSummary.gross)}
+                </p>
+              </div>
+              <div className="rounded-xl border bg-background p-4">
+                <p className="text-xs text-muted-foreground">Stripe fees charged</p>
+                <p className="mt-1 text-xl font-semibold">
+                  {formatMoneyTotals(finance.data?.salesSummary.stripeFee)}
+                </p>
+              </div>
+              <div className="rounded-xl border bg-background p-4">
+                <p className="text-xs text-muted-foreground">Net received</p>
+                <p className="mt-1 text-xl font-semibold text-primary">
+                  {formatMoneyTotals(finance.data?.salesSummary.net)}
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
       )}
-      {canSeeFinance ? (
-        <Button asChild variant="outline" size="sm">
-          <Link to="/platform/finance">Open admin Finance</Link>
-        </Button>
-      ) : (
-        <p className="text-xs text-muted-foreground">Balances are visible to full admins only.</p>
-      )}
-    </section>
+
+      <section className="space-y-4 rounded-2xl border bg-card p-6 text-sm">
+        <h3 className="text-base font-semibold">Payout account</h3>
+        {extras.isLoading ? (
+          <LoaderCircle className="size-5 animate-spin text-primary" />
+        ) : payouts.length === 0 ? (
+          <p className="text-muted-foreground">This restaurant has not started payout setup.</p>
+        ) : (
+          <ul className="divide-y">
+            {payouts.map((account) => (
+              <li
+                key={account.environment}
+                className="grid gap-1 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]"
+              >
+                <span className="font-medium">
+                  {account.environment === "live" ? "Live" : "Test"} account
+                </span>
+                <span className="text-muted-foreground">
+                  {PAYOUT_STATE_LABELS[account.state] ?? account.state}
+                  {account.requirementsDue > 0 &&
+                    ` · ${account.requirementsDue} detail${account.requirementsDue === 1 ? "" : "s"} still needed`}
+                  {account.bankLast4 && ` · bank account ending ${account.bankLast4}`}
+                  {account.checkedAt && ` · checked ${formatDateTime(account.checkedAt)}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {canSeeFinance ? (
+          <Button asChild variant="outline" size="sm">
+            <Link to="/platform/finance">Open admin Finance</Link>
+          </Button>
+        ) : (
+          <p className="text-xs text-muted-foreground">Balances are visible to full admins only.</p>
+        )}
+      </section>
+    </div>
   );
 }
 

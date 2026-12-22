@@ -1,4 +1,5 @@
 // Pure rules for the Finance pages, shared by the server and both screens.
+import { formatMoney } from "./format";
 
 export const FINANCE_PERIODS = ["30d", "90d", "12m"] as const;
 export type FinancePeriod = (typeof FINANCE_PERIODS)[number];
@@ -25,7 +26,8 @@ export type Money = { currency: string; cents: number };
 /** Adds amounts per currency; different currencies are never added together. */
 export function sumByCurrency(items: ReadonlyArray<{ amount: number; currency: string }>): Money[] {
   const totals = new Map<string, number>();
-  for (const item of items) totals.set(item.currency, (totals.get(item.currency) ?? 0) + item.amount);
+  for (const item of items)
+    totals.set(item.currency, (totals.get(item.currency) ?? 0) + item.amount);
   return [...totals].map(([currency, cents]) => ({ currency, cents }));
 }
 
@@ -52,7 +54,9 @@ export type PayoutLine = {
 /** Only payouts that reached the bank count as paid out. */
 export function paidOutTotal(payouts: ReadonlyArray<PayoutLine>): Money[] {
   return sumByCurrency(
-    payouts.filter((payout) => payout.status === "paid").map((p) => ({ amount: p.cents, currency: p.currency })),
+    payouts
+      .filter((payout) => payout.status === "paid")
+      .map((p) => ({ amount: p.cents, currency: p.currency })),
   );
 }
 
@@ -61,4 +65,49 @@ export function nextPayout(payouts: ReadonlyArray<PayoutLine>): PayoutLine | nul
   const upcoming = payouts.filter((payout) => payout.status === "on_the_way");
   upcoming.sort((a, b) => a.arrivesAt.localeCompare(b.arrivesAt));
   return upcoming[0] ?? null;
+}
+
+export type OrderChargeLine = {
+  orderId: string;
+  orderNumber: string;
+  restaurantId: string;
+  restaurantName: string;
+  customerName: string;
+  currency: string;
+  grossCents: number;
+  stripeFeeCents: number;
+  netCents: number;
+  paidAt: string;
+  settlementTarget: "restaurant_payout" | "platform_held";
+};
+
+export type OrderChargeTotals = {
+  count: number;
+  gross: Money[];
+  stripeFee: Money[];
+  net: Money[];
+  heldNet: Money[];
+};
+
+/** Totals gross sales, Stripe fees, and net received per currency without mixing currencies. */
+export function summarizeOrderCharges(charges: ReadonlyArray<OrderChargeLine>): OrderChargeTotals {
+  return {
+    count: charges.length,
+    gross: sumByCurrency(charges.map((c) => ({ amount: c.grossCents, currency: c.currency }))),
+    stripeFee: sumByCurrency(
+      charges.map((c) => ({ amount: c.stripeFeeCents, currency: c.currency })),
+    ),
+    net: sumByCurrency(charges.map((c) => ({ amount: c.netCents, currency: c.currency }))),
+    heldNet: sumByCurrency(
+      charges
+        .filter((c) => c.settlementTarget === "platform_held")
+        .map((c) => ({ amount: c.netCents, currency: c.currency })),
+    ),
+  };
+}
+
+export function formatMoneyTotals(totals: ReadonlyArray<Money> | undefined): string {
+  if (!totals) return "—";
+  if (totals.length === 0) return formatMoney(0, "aud");
+  return totals.map((total) => formatMoney(total.cents, total.currency)).join(" + ");
 }

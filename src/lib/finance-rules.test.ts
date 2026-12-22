@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type OrderChargeLine,
   type PayoutLine,
   nextPayout,
   paidOutTotal,
@@ -7,6 +8,7 @@ import {
   payoutStatus,
   periodStartUnix,
   sumByCurrency,
+  summarizeOrderCharges,
 } from "./finance-rules";
 
 const line = (over: Partial<PayoutLine>): PayoutLine => ({
@@ -67,5 +69,50 @@ describe("finance rules", () => {
     expect(periodStartUnix("12m", now)).toBe(now / 1000 - 365 * 86_400);
     expect(parsePeriod("90d")).toBe("90d");
     expect(parsePeriod("forever")).toBe("30d");
+  });
+
+  it("summarizes gross sales, Stripe fees, and net received per currency", () => {
+    const baseCharge: OrderChargeLine = {
+      orderId: "ord_1",
+      orderNumber: "DL-1",
+      restaurantId: "rest_1",
+      restaurantName: "ABC",
+      customerName: "Sam",
+      currency: "aud",
+      grossCents: 12000,
+      stripeFeeCents: 450,
+      netCents: 11550,
+      paidAt: "2026-12-22T04:00:00.000Z",
+      settlementTarget: "platform_held",
+    };
+    const summary = summarizeOrderCharges([
+      baseCharge,
+      { ...baseCharge, orderId: "ord_2", settlementTarget: "restaurant_payout" },
+      {
+        ...baseCharge,
+        orderId: "ord_3",
+        currency: "nzd",
+        grossCents: 5000,
+        stripeFeeCents: 200,
+        netCents: 4800,
+      },
+    ]);
+    expect(summary.count).toBe(3);
+    expect(summary.gross).toEqual([
+      { currency: "aud", cents: 24000 },
+      { currency: "nzd", cents: 5000 },
+    ]);
+    expect(summary.stripeFee).toEqual([
+      { currency: "aud", cents: 900 },
+      { currency: "nzd", cents: 200 },
+    ]);
+    expect(summary.net).toEqual([
+      { currency: "aud", cents: 23100 },
+      { currency: "nzd", cents: 4800 },
+    ]);
+    expect(summary.heldNet).toEqual([
+      { currency: "aud", cents: 11550 },
+      { currency: "nzd", cents: 4800 },
+    ]);
   });
 });

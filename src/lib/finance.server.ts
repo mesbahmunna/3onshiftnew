@@ -1,6 +1,13 @@
-// Reads balances and payouts from Stripe for the Finance pages. Nothing here moves money.
+// Reads balances, payouts, and Stripe-reported charge fees from Stripe for Finance pages. Nothing moves money.
+import type Stripe from "stripe";
 import { requireAdminAccess } from "./admin-audit.server";
-import { type Money, type PayoutLine, payoutStatus, sumByCurrency } from "./finance-rules";
+import {
+  type Money,
+  type OrderChargeLine,
+  type PayoutLine,
+  payoutStatus,
+  sumByCurrency,
+} from "./finance-rules";
 import { type StripeEnv, resolveStripeClient } from "./stripe.server";
 
 /** Throws unless the signed-in user is a 3onShift platform admin; returns the service client. */
@@ -42,4 +49,101 @@ export async function readPayouts(
     arrivesAt: iso(payout.arrival_date),
     failure: payout.failure_message ?? null,
   }));
+}
+
+type PaymentLookupRow = {
+  order_id: string;
+  restaurant_id: string;
+  stripe_payment_intent_id: string | null;
+  stripe_account_id: string | null;
+  paid_at: string | null;
+  orders: { order_number: string; customer_name: string } | null;
+  restaurants: { name: string } | null;
+};
+
+function stripeFeeFromBalanceTx(tx: Stripe.BalanceTransaction): number {
+  if (!tx.fee_details?.length) return tx.fee;
+  return tx.fee_details
+    .filter((detail) => detail.type !== "application_fee")
+    .reduce((sum, detail) => sum + detail.amount, 0);
+}
+
+/**
+ * Reads Stripe-reported gross, Stripe fee, and net figures for paid online 3onShift orders.
+ * Never estimates fees: every money figure comes directly from Stripe's BalanceTransaction.
+ */
+export async function readOrderCharges(
+  env: StripeEnv,
+  sinceUnix: number,
+  restaurantId?: string,
+): Promise<OrderChargeLine[]> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  let query = supabaseAdmin
+    .from("order_payments")
+    .select(
+      "order_id, restaurant_id, stripe_payment_intent_id, stripe_account_id, paid_at, orders(order_number, customer_name), restaurants(name)",
+    )
+    .eq("environment", env)
+    .eq("status", "paid")
+    .not("stripe_payment_intent_id", "is", null)
+    .gte("paid_at", iso(sinceUnix))
+    .order("paid_at", { ascending: false })
+    .limit(100);
+
+  if (restaurantId) {
+    query = query.eq("restaurant_id", restaurantId);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error("Could not load paid orders");
+
+  const rows = ((data ?? []) as unknown as PaymentLookupRow[]).filter((row) =>
+    Boolean(row.stripe_payment_intent_id),
+  );
+  if (rows.length === 0) return [];
+
+  const stripe = await resolveStripeClient(env);
+  const results: OrderChargeLine[] = [];
+  const batchSize = 10;
+
+  for (let i = 0; i < rows.length; i += batchSize) {
+    const batch = rows.slice(i, i + batchSize);
+    const settled = await Promise.all(
+      batch.map(async (row) => {
+        const intentId = row.stripe_payment_intent_id!;
+        const intent = await stripe.paymentIntents.retrieve(intentId, {
+          expand: ["latest_charge.balance_transaction"],
+        });
+        const charge =
+          intent.latest_charge && typeof intent.latest_charge === "object"
+            ? intent.latest_charge
+            : null;
+        const tx =
+          charge?.balance_transaction && typeof charge.balance_transaction === "object"
+            ? charge.balance_transaction
+            : null;
+        if (!tx) return null;
+
+        return {
+          orderId: row.order_id,
+          orderNumber: row.orders?.order_number ?? "Order",
+          restaurantId: row.restaurant_id,
+          restaurantName: row.restaurants?.name ?? "Restaurant",
+          customerName: row.orders?.customer_name ?? "Customer",
+          currency: tx.currency,
+          grossCents: tx.amount,
+          stripeFeeCents: stripeFeeFromBalanceTx(tx),
+          netCents: tx.net,
+          paidAt: row.paid_at ?? iso(tx.created),
+          settlementTarget: row.stripe_account_id ? "restaurant_payout" : "platform_held",
+        } satisfies OrderChargeLine;
+      }),
+    );
+
+    for (const item of settled) {
+      if (item) results.push(item);
+    }
+  }
+
+  return results;
 }
