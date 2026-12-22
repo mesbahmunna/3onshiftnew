@@ -1,0 +1,6 @@
+ALTER TABLE public.platform_settings
+  ADD COLUMN IF NOT EXISTS smtp_host text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS smtp_port integer NOT NULL DEFAULT 465,
+  ADD COLUMN IF NOT EXISTS smtp_user text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS smtp_pass text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS email_from text NOT NULL DEFAULT '';

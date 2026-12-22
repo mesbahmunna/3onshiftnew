@@ -1297,8 +1297,13 @@ export type Database = {
           default_reservation_capacity: number | null
           default_reservation_max_party_size: number | null
           default_reservation_slot_minutes: number | null
+          email_from: string
           id: boolean
           shared_ai_instructions: string
+          smtp_host: string
+          smtp_pass: string
+          smtp_port: number
+          smtp_user: string
           subscription_enforcement_enabled: boolean
           updated_at: string
           updated_by: string | null
@@ -1315,8 +1320,13 @@ export type Database = {
           default_reservation_capacity?: number | null
           default_reservation_max_party_size?: number | null
           default_reservation_slot_minutes?: number | null
+          email_from?: string
           id?: boolean
           shared_ai_instructions?: string
+          smtp_host?: string
+          smtp_pass?: string
+          smtp_port?: number
+          smtp_user?: string
           subscription_enforcement_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
@@ -1332,8 +1342,13 @@ export type Database = {
           default_reservation_capacity?: number | null
           default_reservation_max_party_size?: number | null
           default_reservation_slot_minutes?: number | null
+          email_from?: string
           id?: boolean
           shared_ai_instructions?: string
+          smtp_host?: string
+          smtp_pass?: string
+          smtp_port?: number
+          smtp_user?: string
           subscription_enforcement_enabled?: boolean
           updated_at?: string
           updated_by?: string | null

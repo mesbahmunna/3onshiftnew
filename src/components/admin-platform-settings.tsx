@@ -15,12 +15,15 @@ import {
   runConnectionTests,
   savePlatformSettings,
   saveSharedAiInstructions,
+  saveSmtpSettings,
+  sendTestPlatformEmail,
 } from "@/lib/admin-settings.functions";
 import { formatDateTime } from "@/lib/format";
 
 type Settings = Awaited<ReturnType<typeof getPlatformSettings>>;
 
 const CONNECTIONS: { key: string; label: string }[] = [
+  { key: "email", label: "Email (SMTP / Resend)" },
   { key: "stripe_test", label: "Stripe test account" },
   { key: "stripe_live", label: "Stripe live account" },
 ];
@@ -54,6 +57,11 @@ export function PlatformSettingsPanel() {
       />
       <SettingsForm
         key={JSON.stringify(settings.data)}
+        settings={settings.data}
+        canEdit={canEdit}
+      />
+      <EmailSmtpPanel
+        key={`${settings.data.smtpHost}:${settings.data.smtpUser}:${settings.data.hasSmtpPassword}`}
         settings={settings.data}
         canEdit={canEdit}
       />
@@ -301,6 +309,182 @@ function SettingsForm({ settings, canEdit }: { settings: Settings; canEdit: bool
         <p className="text-xs text-muted-foreground">
           Only a full admin can change these settings.
         </p>
+      )}
+    </form>
+  );
+}
+
+function EmailSmtpPanel({ settings, canEdit }: { settings: Settings; canEdit: boolean }) {
+  const queryClient = useQueryClient();
+  const [smtpHost, setSmtpHost] = useState(settings.smtpHost || "smtp.hostinger.com");
+  const [smtpPort, setSmtpPort] = useState(String(settings.smtpPort || 465));
+  const [smtpUser, setSmtpUser] = useState(settings.smtpUser || "");
+  const [smtpPass, setSmtpPass] = useState("");
+  const [emailFrom, setEmailFrom] = useState(settings.emailFrom || settings.smtpUser || "");
+  const [billingEmail, setBillingEmail] = useState(
+    settings.billingNotificationEmail || settings.smtpUser || "",
+  );
+  const [testRecipient, setTestRecipient] = useState(
+    settings.billingNotificationEmail || settings.smtpUser || "info@3onshift.com",
+  );
+
+  const saveFn = useServerFn(saveSmtpSettings);
+  const testFn = useServerFn(sendTestPlatformEmail);
+
+  const save = useMutation({
+    mutationFn: () =>
+      saveFn({
+        data: {
+          smtpHost,
+          smtpPort: Number(smtpPort) || 465,
+          smtpUser,
+          smtpPass: smtpPass.trim() || undefined,
+          emailFrom: emailFrom || smtpUser,
+          billingNotificationEmail: billingEmail,
+        },
+      }),
+    onSuccess: async () => {
+      setSmtpPass("");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["platform-settings"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-history"] }),
+      ]);
+      toast.success("Email & SMTP settings saved");
+    },
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : "Could not save SMTP settings"),
+  });
+
+  const sendTest = useMutation({
+    mutationFn: () =>
+      testFn({
+        data: {
+          recipient: testRecipient,
+          smtpHost: smtpHost.trim() || undefined,
+          smtpPort: Number(smtpPort) || 465,
+          smtpUser: smtpUser.trim() || undefined,
+          smtpPass: smtpPass.trim() || undefined,
+          emailFrom: emailFrom.trim() || undefined,
+        },
+      }),
+    onSuccess: () => toast.success(`Test email sent to ${testRecipient}`),
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Test email failed"),
+  });
+
+  return (
+    <form
+      className="space-y-4 rounded-2xl border bg-card p-6 text-sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canEdit) save.mutate();
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-semibold">Email &amp; SMTP (Hostinger)</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Used for restaurant team alerts, admin notifications, and Contact Us emails.
+          </p>
+        </div>
+        {settings.smtpHost && settings.smtpUser && settings.hasSmtpPassword && (
+          <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+            SMTP Configured ({settings.smtpUser})
+          </span>
+        )}
+      </div>
+
+      <fieldset disabled={!canEdit} className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="smtp-host">SMTP Host</Label>
+          <Input
+            id="smtp-host"
+            value={smtpHost}
+            onChange={(e) => setSmtpHost(e.target.value)}
+            placeholder="smtp.hostinger.com"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="smtp-port">SMTP Port (465 SSL)</Label>
+          <Input
+            id="smtp-port"
+            type="number"
+            min={1}
+            max={65535}
+            value={smtpPort}
+            onChange={(e) => setSmtpPort(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="smtp-user">SMTP Username / Email</Label>
+          <Input
+            id="smtp-user"
+            type="email"
+            value={smtpUser}
+            onChange={(e) => setSmtpUser(e.target.value)}
+            placeholder="info@3onshift.com"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="smtp-pass">SMTP Password</Label>
+          <Input
+            id="smtp-pass"
+            type="password"
+            autoComplete="new-password"
+            value={smtpPass}
+            onChange={(e) => setSmtpPass(e.target.value)}
+            placeholder={
+              settings.hasSmtpPassword ? "Saved — leave blank to keep current" : "Enter password"
+            }
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="email-from">From Email</Label>
+          <Input
+            id="email-from"
+            type="email"
+            value={emailFrom}
+            onChange={(e) => setEmailFrom(e.target.value)}
+            placeholder="info@3onshift.com"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="billing-email">Admin Alert &amp; Contact Inbox</Label>
+          <Input
+            id="billing-email"
+            type="email"
+            value={billingEmail}
+            onChange={(e) => setBillingEmail(e.target.value)}
+            placeholder="info@3onshift.com"
+          />
+        </div>
+      </fieldset>
+
+      {canEdit && (
+        <div className="flex flex-wrap items-end justify-between gap-3 border-t pt-4">
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending && <LoaderCircle className="animate-spin" />}
+            Save SMTP settings
+          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              aria-label="Test email recipient"
+              type="email"
+              value={testRecipient}
+              onChange={(e) => setTestRecipient(e.target.value)}
+              className="w-56"
+              placeholder="info@3onshift.com"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={sendTest.isPending || !testRecipient.trim()}
+              onClick={() => sendTest.mutate()}
+            >
+              {sendTest.isPending && <LoaderCircle className="animate-spin" />}
+              Send test email
+            </Button>
+          </div>
+        </div>
       )}
     </form>
   );

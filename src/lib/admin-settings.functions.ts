@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Json } from "@/integrations/supabase/types";
+import type { Database, Json } from "@/integrations/supabase/types";
 import { changedFields, parseAdminLevel } from "@/lib/admin";
 import { recordAdminAction, requireAdminAccess, userEmail } from "@/lib/admin-audit.server";
 import { readBalance } from "@/lib/finance.server";
@@ -56,6 +56,12 @@ export const getPlatformSettings = createServerFn({ method: "GET" })
       defaultReservationMaxPartySize: settings.default_reservation_max_party_size,
       defaultReservationCapacity: settings.default_reservation_capacity,
       defaultReservationSlotMinutes: settings.default_reservation_slot_minutes,
+      smtpHost: settings.smtp_host ?? "",
+      smtpPort: settings.smtp_port ?? 465,
+      smtpUser: settings.smtp_user ?? "",
+      hasSmtpPassword: Boolean(settings.smtp_pass),
+      emailFrom: settings.email_from ?? "",
+      billingNotificationEmail: settings.billing_notification_email ?? "",
       connectionChecks: readChecks(settings.connection_checks),
       admins: await Promise.all(
         (admins ?? []).map(async (row) => ({
@@ -150,6 +156,96 @@ export const savePlatformSettings = createServerFn({ method: "POST" })
     return { saved: true };
   });
 
+/** Saves Hostinger/custom SMTP settings for transactional & team alert emails. Full admins only. */
+export const saveSmtpSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      smtpHost: z.string().trim().max(200),
+      smtpPort: z.number().int().min(1).max(65535),
+      smtpUser: z.string().trim().max(200),
+      smtpPass: z.string().max(300).optional(),
+      clearSmtpPass: z.boolean().optional(),
+      emailFrom: z.string().trim().max(200),
+      billingNotificationEmail: z.string().trim().max(200),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { db } = await requireAdminAccess(context.userId, "platform_settings");
+    const nextPass = data.smtpPass?.trim() ?? "";
+    const patch: Database["public"]["Tables"]["platform_settings"]["Update"] = {
+      smtp_host: data.smtpHost,
+      smtp_port: data.smtpPort,
+      smtp_user: data.smtpUser,
+      email_from: data.emailFrom || data.smtpUser,
+      billing_notification_email: data.billingNotificationEmail || null,
+      updated_by: context.userId,
+      updated_at: new Date().toISOString(),
+    };
+    if (data.clearSmtpPass) {
+      patch.smtp_pass = "";
+    } else if (nextPass.length > 0) {
+      patch.smtp_pass = nextPass;
+    }
+
+    const { error } = await db.from("platform_settings").update(patch).eq("id", true);
+    if (error) throw new Error("SMTP settings could not be saved");
+
+    await recordAdminAction(db, context.userId, {
+      action: "platform.settings",
+      targetType: "platform",
+      label: "Email & SMTP",
+      details: {
+        smtpHost: data.smtpHost,
+        smtpPort: data.smtpPort,
+        smtpUser: data.smtpUser,
+        updatedPassword: nextPass.length > 0,
+        clearedPassword: Boolean(data.clearSmtpPass),
+      },
+    });
+    return { saved: true };
+  });
+
+/** Sends a live test email via the saved or entered SMTP credentials. Full admins only. */
+export const sendTestPlatformEmail = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      recipient: z.string().trim().email("Enter a valid recipient email").max(200),
+      smtpHost: z.string().trim().max(200).optional(),
+      smtpPort: z.number().int().min(1).max(65535).optional(),
+      smtpUser: z.string().trim().max(200).optional(),
+      smtpPass: z.string().max(300).optional(),
+      emailFrom: z.string().trim().max(200).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    await requireAdminAccess(context.userId, "platform_settings");
+    const { resolveSmtpConfig, sendRawEmail, verifySmtpConnection } =
+      await import("@/lib/email-templates/send-email");
+    const saved = await resolveSmtpConfig();
+    const host = data.smtpHost?.trim() || saved?.host || "";
+    const port = data.smtpPort ?? saved?.port ?? 465;
+    const user = data.smtpUser?.trim() || saved?.user || "";
+    const pass = data.smtpPass?.trim() || saved?.pass || "";
+    const fromAddress = data.emailFrom?.trim() || saved?.fromAddress || user || "info@3onshift.com";
+
+    if (!host || !user || !pass) {
+      throw new Error("Enter SMTP host, email address, and password before sending a test email.");
+    }
+
+    const smtpOverride = { host, port, user, pass, fromAddress };
+    await verifySmtpConnection(smtpOverride);
+    const res = await sendRawEmail({
+      to: data.recipient,
+      subject: "3onShift SMTP email test",
+      text: `Success! Emails from 3onShift via ${host}:${port} (${user}) are working.`,
+      html: `<p><strong>Success!</strong> Emails from 3onShift via <code>${host}:${port}</code> (<code>${user}</code>) are working.</p>`,
+      smtpOverride,
+    });
+    return { sent: true, messageId: res.id ?? null };
+  });
+
 /** Read-only checks that each connected service answers. Nothing is changed at the providers. */
 export const runConnectionTests = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -171,6 +267,27 @@ export const runConnectionTests = createServerFn({ method: "POST" })
         lastPassedAt: ok ? now : (earlier[key]?.lastPassedAt ?? null),
       };
     };
+
+    // Check configured SMTP or Resend availability.
+    try {
+      const { resolveSmtpConfig, verifySmtpConnection } =
+        await import("@/lib/email-templates/send-email");
+      const smtp = await resolveSmtpConfig();
+      if (smtp) {
+        await verifySmtpConnection(smtp);
+        record("email", true, `SMTP answered (${smtp.host}:${smtp.port}).`);
+      } else if (process.env["RESEND_API_KEY"]?.trim()) {
+        record("email", true, "RESEND_API_KEY is configured.");
+      } else {
+        record("email", false, "SMTP / Resend is not configured.");
+      }
+    } catch (error) {
+      record(
+        "email",
+        false,
+        error instanceof Error ? error.message.slice(0, 200) : "Email server did not answer.",
+      );
+    }
 
     // Stripe balances are finance data, so only full admins run those checks.
     if (level === "full") {

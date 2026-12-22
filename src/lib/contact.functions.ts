@@ -125,6 +125,49 @@ export const submitContactInquiry = createServerFn({ method: "POST" })
       }
     }
 
+    try {
+      const { data: settings } = await supabaseAdmin
+        .from("platform_settings")
+        .select("billing_notification_email, smtp_user")
+        .eq("id", true)
+        .maybeSingle();
+      const recipient =
+        settings?.billing_notification_email?.trim() ||
+        settings?.smtp_user?.trim() ||
+        "info@3onshift.com";
+      const { sendRawEmail } = await import("@/lib/email-templates/send-email");
+      const lines = [
+        `Reference: ${referenceId}`,
+        `Name: ${data.name}`,
+        `Email: ${data.email}`,
+        data.phone ? `Phone: ${data.phone}` : null,
+        data.restaurantName ? `Restaurant: ${data.restaurantName}` : null,
+        data.country ? `Country: ${data.country}` : null,
+        `Type: ${resolvedEnquiryType} (${routingDestination})`,
+        data.interestedServices?.length
+          ? `Interested services: ${data.interestedServices.join(", ")}`
+          : null,
+        "",
+        data.message,
+      ].filter((line): line is string => line !== null);
+
+      const escape = (s: string) =>
+        s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+      await sendRawEmail({
+        to: recipient,
+        replyTo: data.email,
+        subject: `[3onShift Contact ${referenceId}] ${resolvedEnquiryType} — ${data.name}`,
+        text: lines.join("\n"),
+        html: lines.map((line) => (line ? `<p>${escape(line)}</p>` : "<hr />")).join(""),
+      });
+    } catch (err) {
+      console.error(
+        "Contact inquiry email notification failed:",
+        err instanceof Error ? err.message : err,
+      );
+    }
+
     return {
       referenceId,
       submittedAt,
