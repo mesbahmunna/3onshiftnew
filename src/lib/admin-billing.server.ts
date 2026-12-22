@@ -2,7 +2,7 @@
 import type Stripe from "stripe";
 import type { AdminDb } from "@/lib/admin-audit.server";
 import { readAdminRegionalPriceRows } from "@/lib/regional-pricing.server";
-import { type StripeEnv, createStripeClient } from "@/lib/stripe.server";
+import { type StripeEnv, resolveStripeClient } from "@/lib/stripe.server";
 import {
   type CouponDefinition,
   type SubscriptionPlanId,
@@ -17,12 +17,17 @@ const PLAN_IDS: readonly SubscriptionPlanId[] = ["starter", "growth", "complete"
 
 async function currentPrice(stripe: Stripe, plan: SubscriptionPlanId): Promise<Stripe.Price> {
   const { lookupKey, name } = getPlanById(plan);
-  const price = (await stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 })).data[0];
-  if (!price) throw new Error(`The ${name} plan does not exist in Stripe for this mode yet. Publish the app to create it.`);
+  const price = (await stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 }))
+    .data[0];
+  if (!price)
+    throw new Error(
+      `The ${name} plan does not exist in Stripe for this mode yet. Publish the app to create it.`,
+    );
   return price;
 }
 
-const productOf = (price: Stripe.Price) => (typeof price.product === "string" ? price.product : price.product.id);
+const productOf = (price: Stripe.Price) =>
+  typeof price.product === "string" ? price.product : price.product.id;
 
 /**
  * Replaces a plan's Stripe price with a new GST-inclusive one under the same lookup key.
@@ -34,7 +39,7 @@ export async function replacePlanPrices(
   prices: Record<SubscriptionPlanId, number>,
   actorId: string,
 ): Promise<{ changed: SubscriptionPlanId[] }> {
-  const stripe = createStripeClient(env);
+  const stripe = await resolveStripeClient(env);
   const changed: SubscriptionPlanId[] = [];
   const ids: Partial<Record<SubscriptionPlanId, string>> = {};
   for (const plan of PLAN_IDS) {
@@ -68,13 +73,19 @@ export async function replacePlanPrices(
       updated_by: actorId,
     })
     .eq("environment", env);
-  if (error) throw new Error("Stripe was updated but the prices could not be saved here. Save again.");
+  if (error)
+    throw new Error("Stripe was updated but the prices could not be saved here. Save again.");
 
   // Keep website regional_plan_prices for Australia synchronized (ignore if table not yet provisioned).
   try {
     const dynamicDb = db as unknown as {
       from: (t: string) => {
-        select: (c: string) => { eq: (k: string, v: string) => { maybeSingle: () => Promise<{ data: { tax_label?: string } | null }> } };
+        select: (c: string) => {
+          eq: (
+            k: string,
+            v: string,
+          ) => { maybeSingle: () => Promise<{ data: { tax_label?: string } | null }> };
+        };
         upsert: (v: Record<string, unknown>, o: { onConflict: string }) => Promise<unknown>;
       };
     };
@@ -106,8 +117,13 @@ export async function replacePlanPrices(
 type NewCoupon = Omit<CouponDefinition, "redemptionsUsed" | "active">;
 
 /** Creates the Stripe coupon and its customer-facing code, then records them. */
-export async function createCouponCode(db: AdminDb, env: StripeEnv, coupon: NewCoupon, actorId: string) {
-  const stripe = createStripeClient(env);
+export async function createCouponCode(
+  db: AdminDb,
+  env: StripeEnv,
+  coupon: NewCoupon,
+  actorId: string,
+) {
+  const stripe = await resolveStripeClient(env);
   const taken = await db
     .from("subscription_coupons")
     .select("id")
@@ -121,7 +137,8 @@ export async function createCouponCode(db: AdminDb, env: StripeEnv, coupon: NewC
     ? await Promise.all(plans.map(async (plan) => productOf(await currentPrice(stripe, plan))))
     : null;
   const expiresUnix = coupon.expiresAt ? Math.floor(Date.parse(coupon.expiresAt) / 1000) : null;
-  if (expiresUnix !== null && expiresUnix <= Date.now() / 1000) throw new Error("The expiry date must be in the future.");
+  if (expiresUnix !== null && expiresUnix <= Date.now() / 1000)
+    throw new Error("The expiry date must be in the future.");
 
   const stripeCoupon = await stripe.coupons.create({
     name: coupon.code,
@@ -160,10 +177,15 @@ export async function createCouponCode(db: AdminDb, env: StripeEnv, coupon: NewC
 }
 
 export async function setCouponActive(db: AdminDb, couponId: string, active: boolean) {
-  const { data: row } = await db.from("subscription_coupons").select("*").eq("id", couponId).maybeSingle();
+  const { data: row } = await db
+    .from("subscription_coupons")
+    .select("*")
+    .eq("id", couponId)
+    .maybeSingle();
   if (!row || !row.stripe_promotion_code_id) throw new Error("Coupon not found.");
   const env: StripeEnv = row.environment === "live" ? "live" : "sandbox";
-  const promotion = await createStripeClient(env).promotionCodes.update(row.stripe_promotion_code_id, { active });
+  const stripe = await resolveStripeClient(env);
+  const promotion = await stripe.promotionCodes.update(row.stripe_promotion_code_id, { active });
   const { error } = await db
     .from("subscription_coupons")
     .update({ active: promotion.active, redemptions_used: promotion.times_redeemed })
@@ -178,7 +200,7 @@ async function refreshCouponUse(db: AdminDb, env: StripeEnv) {
     .from("subscription_coupons")
     .select("id, stripe_promotion_code_id, redemptions_used, active")
     .eq("environment", env);
-  const stripe = createStripeClient(env);
+  const stripe = await resolveStripeClient(env);
   await Promise.all(
     (data ?? []).map(async (row) => {
       if (!row.stripe_promotion_code_id) return;
@@ -199,40 +221,49 @@ async function refreshCouponUse(db: AdminDb, env: StripeEnv) {
 
 export async function readBillingOverview(db: AdminDb, env: StripeEnv) {
   await refreshCouponUse(db, env);
-  const [subs, restaurants, plans, coupons, alerts, settings, priceRow, regional] = await Promise.all([
-    db
-      .from("restaurant_subscriptions")
-      .select("*")
-      .eq("environment", env)
-      .not("status", "in", "(incomplete,incomplete_expired)")
-      .order("created_at", { ascending: false }),
-    db.from("restaurants").select("id, name"),
-    readPlans(env),
-    db.from("subscription_coupons").select("*").eq("environment", env).order("created_at", { ascending: false }),
-    db
-      .from("admin_billing_notifications")
-      .select("id, event_key, restaurant_id, title, body, is_read, created_at, metadata")
-      .eq("environment", env)
-      .order("created_at", { ascending: false })
-      .limit(100),
-    db
-      .from("platform_settings")
-      .select("billing_notification_email, billing_notification_events, subscription_enforcement_enabled")
-      .eq("id", true)
-      .single(),
-    db
-      .from("subscription_plan_prices")
-      .select("starter_stripe_price_id, updated_at")
-      .eq("environment", env)
-      .maybeSingle(),
-    readAdminRegionalPriceRows(env),
-  ]);
+  const [subs, restaurants, plans, coupons, alerts, settings, priceRow, regional] =
+    await Promise.all([
+      db
+        .from("restaurant_subscriptions")
+        .select("*")
+        .eq("environment", env)
+        .not("status", "in", "(incomplete,incomplete_expired)")
+        .order("created_at", { ascending: false }),
+      db.from("restaurants").select("id, name"),
+      readPlans(env),
+      db
+        .from("subscription_coupons")
+        .select("*")
+        .eq("environment", env)
+        .order("created_at", { ascending: false }),
+      db
+        .from("admin_billing_notifications")
+        .select("id, event_key, restaurant_id, title, body, is_read, created_at, metadata")
+        .eq("environment", env)
+        .order("created_at", { ascending: false })
+        .limit(100),
+      db
+        .from("platform_settings")
+        .select(
+          "billing_notification_email, billing_notification_events, subscription_enforcement_enabled",
+        )
+        .eq("id", true)
+        .single(),
+      db
+        .from("subscription_plan_prices")
+        .select("starter_stripe_price_id, updated_at")
+        .eq("environment", env)
+        .maybeSingle(),
+      readAdminRegionalPriceRows(env),
+    ]);
   if (subs.error || restaurants.error || coupons.error || alerts.error || settings.error) {
     throw new Error("Could not load billing");
   }
   const names = new Map(restaurants.data.map((r) => [r.id, r.name]));
   const seen = new Set<string>();
-  const latest = subs.data.filter((row) => (seen.has(row.restaurant_id) ? false : (seen.add(row.restaurant_id), true)));
+  const latest = subs.data.filter((row) =>
+    seen.has(row.restaurant_id) ? false : (seen.add(row.restaurant_id), true),
+  );
 
   const cents = new Map(plans.map((plan) => [plan.id, plan.monthlyCents]));
   const byPlan: Record<SubscriptionPlanId, number> = { starter: 0, growth: 0, complete: 0 };
@@ -257,7 +288,15 @@ export async function readBillingOverview(db: AdminDb, env: StripeEnv) {
     plansReady: Boolean(priceRow.data?.starter_stripe_price_id),
     pricesUpdatedAt: priceRow.data?.updated_at ?? null,
     plans: plans.map((plan) => ({ id: plan.id, name: plan.name, monthlyCents: plan.monthlyCents })),
-    summary: { mrrExGstCents, paying, overdue, cancelling, ended, byPlan, withoutPlan: restaurants.data.length - latest.length },
+    summary: {
+      mrrExGstCents,
+      paying,
+      overdue,
+      cancelling,
+      ended,
+      byPlan,
+      withoutPlan: restaurants.data.length - latest.length,
+    },
     subscriptions: latest.map((row) => ({
       id: row.id,
       restaurantId: row.restaurant_id,
@@ -288,7 +327,15 @@ export async function readBillingOverview(db: AdminDb, env: StripeEnv) {
       active: row.active,
     })),
     alerts: alerts.data
-      .filter((row) => !(typeof row.metadata === "object" && row.metadata !== null && !Array.isArray(row.metadata) && row.metadata["muted"] === true))
+      .filter(
+        (row) =>
+          !(
+            typeof row.metadata === "object" &&
+            row.metadata !== null &&
+            !Array.isArray(row.metadata) &&
+            row.metadata["muted"] === true
+          ),
+      )
       .map((row) => ({
         id: row.id,
         eventKey: row.event_key,

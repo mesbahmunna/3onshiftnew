@@ -12,7 +12,7 @@ import {
 } from "@/lib/order-payment-rules";
 import { payoutState } from "@/lib/payout-rules";
 import { syncPayoutAccount } from "@/lib/payouts.server";
-import { type StripeEnv, type VerifiedStripeEvent, createStripeClient } from "@/lib/stripe.server";
+import { type StripeEnv, type VerifiedStripeEvent, resolveStripeClient } from "@/lib/stripe.server";
 import { buildPaymentsEnv } from "@/lib/subscriptions.server";
 
 async function hashToken(token: string) {
@@ -238,9 +238,8 @@ async function reconcile(payment: PaymentRow): Promise<PaymentRow> {
     payment.environment !== buildPaymentsEnv()
   )
     return payment;
-  const session = await createStripeClient(payment.environment).checkout.sessions.retrieve(
-    payment.stripe_checkout_session_id,
-  );
+  const stripe = await resolveStripeClient(payment.environment);
+  const session = await stripe.checkout.sessions.retrieve(payment.stripe_checkout_session_id);
   if (!sessionIsPaid(session)) return payment;
   await markPaid(payment, session);
   return { ...payment, status: "paid" };
@@ -328,7 +327,7 @@ export async function startOrderCheckout(token: string): Promise<string> {
   });
   if (state !== "open") throw new Error("This order can no longer be paid online.");
 
-  const stripe = createStripeClient(env);
+  const stripe = await resolveStripeClient(env);
   if (payment.stripe_checkout_session_id) {
     const existing = await stripe.checkout.sessions.retrieve(payment.stripe_checkout_session_id);
     if (sessionIsPaid(existing)) {

@@ -1299,11 +1299,15 @@ export type Database = {
           default_reservation_slot_minutes: number | null
           email_from: string
           id: boolean
+          payments_live_webhook_secret: string
+          payments_sandbox_webhook_secret: string
           shared_ai_instructions: string
           smtp_host: string
           smtp_pass: string
           smtp_port: number
           smtp_user: string
+          stripe_live_api_key: string
+          stripe_sandbox_api_key: string
           subscription_enforcement_enabled: boolean
           updated_at: string
           updated_by: string | null
@@ -1322,11 +1326,15 @@ export type Database = {
           default_reservation_slot_minutes?: number | null
           email_from?: string
           id?: boolean
+          payments_live_webhook_secret?: string
+          payments_sandbox_webhook_secret?: string
           shared_ai_instructions?: string
           smtp_host?: string
           smtp_pass?: string
           smtp_port?: number
           smtp_user?: string
+          stripe_live_api_key?: string
+          stripe_sandbox_api_key?: string
           subscription_enforcement_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
@@ -1344,11 +1352,15 @@ export type Database = {
           default_reservation_slot_minutes?: number | null
           email_from?: string
           id?: boolean
+          payments_live_webhook_secret?: string
+          payments_sandbox_webhook_secret?: string
           shared_ai_instructions?: string
           smtp_host?: string
           smtp_pass?: string
           smtp_port?: number
           smtp_user?: string
+          stripe_live_api_key?: string
+          stripe_sandbox_api_key?: string
           subscription_enforcement_enabled?: boolean
           updated_at?: string
           updated_by?: string | null

@@ -16,6 +16,7 @@ import {
   savePlatformSettings,
   saveSharedAiInstructions,
   saveSmtpSettings,
+  saveStripeSettings,
   sendTestPlatformEmail,
 } from "@/lib/admin-settings.functions";
 import { formatDateTime } from "@/lib/format";
@@ -65,6 +66,12 @@ export function PlatformSettingsPanel() {
         settings={settings.data}
         canEdit={canEdit}
       />
+      {adminCan(access.data?.level ?? "support", "finance") && (
+        <StripeSettingsPanel
+          key={`${settings.data.hasStripeSandboxKey}:${settings.data.hasStripeLiveKey}`}
+          settings={settings.data}
+        />
+      )}
       <ConnectionTests checks={settings.data.connectionChecks} />
       <section className="rounded-2xl border bg-card p-6 text-sm">
         <h2 className="text-base font-semibold">Admins</h2>
@@ -486,6 +493,142 @@ function EmailSmtpPanel({ settings, canEdit }: { settings: Settings; canEdit: bo
           </div>
         </div>
       )}
+    </form>
+  );
+}
+
+function StripeSettingsPanel({ settings }: { settings: Settings }) {
+  const queryClient = useQueryClient();
+  const [sandboxKey, setSandboxKey] = useState("");
+  const [sandboxWebhook, setSandboxWebhook] = useState("");
+  const [liveKey, setLiveKey] = useState("");
+  const [liveWebhook, setLiveWebhook] = useState("");
+  const saveFn = useServerFn(saveStripeSettings);
+
+  const save = useMutation({
+    mutationFn: () =>
+      saveFn({
+        data: {
+          stripeSandboxApiKey: sandboxKey.trim() || undefined,
+          paymentsSandboxWebhookSecret: sandboxWebhook.trim() || undefined,
+          stripeLiveApiKey: liveKey.trim() || undefined,
+          paymentsLiveWebhookSecret: liveWebhook.trim() || undefined,
+        },
+      }),
+    onSuccess: async () => {
+      setSandboxKey("");
+      setSandboxWebhook("");
+      setLiveKey("");
+      setLiveWebhook("");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["platform-settings"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-history"] }),
+      ]);
+      toast.success("Stripe keys saved");
+    },
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : "Could not save Stripe keys"),
+  });
+
+  return (
+    <form
+      className="space-y-4 rounded-2xl border bg-card p-6 text-sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-semibold">Stripe Payments &amp; Connect Keys</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Write-only secret keys &amp; webhook secrets for guest order checkouts and payouts.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
+          <span
+            className={`rounded-full px-2.5 py-0.5 ${
+              settings.hasStripeSandboxKey
+                ? "bg-primary/10 text-primary"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {settings.hasStripeSandboxKey ? "Sandbox Configured" : "Sandbox Missing"}
+          </span>
+          <span
+            className={`rounded-full px-2.5 py-0.5 ${
+              settings.hasStripeLiveKey
+                ? "bg-primary/10 text-primary"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {settings.hasStripeLiveKey ? "Live Configured" : "Live Missing"}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="stripe-sandbox-key">Sandbox Secret Key (`sk_test_...`)</Label>
+          <Input
+            id="stripe-sandbox-key"
+            type="password"
+            autoComplete="new-password"
+            value={sandboxKey}
+            onChange={(e) => setSandboxKey(e.target.value)}
+            placeholder={
+              settings.hasStripeSandboxKey ? "Saved — leave blank to keep current" : "sk_test_..."
+            }
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="stripe-sandbox-wh">Sandbox Webhook Secret (`whsec_...`)</Label>
+          <Input
+            id="stripe-sandbox-wh"
+            type="password"
+            autoComplete="new-password"
+            value={sandboxWebhook}
+            onChange={(e) => setSandboxWebhook(e.target.value)}
+            placeholder={
+              settings.hasStripeSandboxWebhook ? "Saved — leave blank to keep current" : "whsec_..."
+            }
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="stripe-live-key">Live Secret Key (`sk_live_...`)</Label>
+          <Input
+            id="stripe-live-key"
+            type="password"
+            autoComplete="new-password"
+            value={liveKey}
+            onChange={(e) => setLiveKey(e.target.value)}
+            placeholder={
+              settings.hasStripeLiveKey ? "Saved — leave blank to keep current" : "sk_live_..."
+            }
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="stripe-live-wh">Live Webhook Secret (`whsec_...`)</Label>
+          <Input
+            id="stripe-live-wh"
+            type="password"
+            autoComplete="new-password"
+            value={liveWebhook}
+            onChange={(e) => setLiveWebhook(e.target.value)}
+            placeholder={
+              settings.hasStripeLiveWebhook ? "Saved — leave blank to keep current" : "whsec_..."
+            }
+          />
+        </div>
+      </div>
+
+      <Button
+        type="submit"
+        disabled={save.isPending || (!sandboxKey && !sandboxWebhook && !liveKey && !liveWebhook)}
+      >
+        {save.isPending && <LoaderCircle className="animate-spin" />}
+        Save Stripe keys
+      </Button>
     </form>
   );
 }

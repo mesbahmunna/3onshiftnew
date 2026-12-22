@@ -1,7 +1,7 @@
 // Reads balances and payouts from Stripe for the Finance pages. Nothing here moves money.
 import { requireAdminAccess } from "./admin-audit.server";
 import { type Money, type PayoutLine, payoutStatus, sumByCurrency } from "./finance-rules";
-import { type StripeEnv, createStripeClient } from "./stripe.server";
+import { type StripeEnv, resolveStripeClient } from "./stripe.server";
 
 /** Throws unless the signed-in user is a 3onShift platform admin; returns the service client. */
 export async function requireFinanceAdmin(userId: string) {
@@ -12,7 +12,8 @@ export type BalanceView = { available: Money[]; pending: Money[] };
 
 /** Balance of one restaurant's payout account, or of 3onShift's own account when no account is given. */
 export async function readBalance(env: StripeEnv, accountId?: string): Promise<BalanceView> {
-  const balance = await createStripeClient(env).balance.retrieve(
+  const stripe = await resolveStripeClient(env);
+  const balance = await stripe.balance.retrieve(
     {},
     accountId ? { stripeAccount: accountId } : undefined,
   );
@@ -27,7 +28,8 @@ export async function readPayouts(
   accountId: string,
   sinceUnix: number,
 ): Promise<PayoutLine[]> {
-  const list = await createStripeClient(env).payouts.list(
+  const stripe = await resolveStripeClient(env);
+  const list = await stripe.payouts.list(
     { limit: 100, created: { gte: sinceUnix } },
     { stripeAccount: accountId },
   );

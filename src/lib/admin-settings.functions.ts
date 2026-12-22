@@ -62,6 +62,16 @@ export const getPlatformSettings = createServerFn({ method: "GET" })
       hasSmtpPassword: Boolean(settings.smtp_pass),
       emailFrom: settings.email_from ?? "",
       billingNotificationEmail: settings.billing_notification_email ?? "",
+      hasStripeSandboxKey: Boolean(
+        settings.stripe_sandbox_api_key || process.env["STRIPE_SANDBOX_API_KEY"],
+      ),
+      hasStripeSandboxWebhook: Boolean(
+        settings.payments_sandbox_webhook_secret || process.env["PAYMENTS_SANDBOX_WEBHOOK_SECRET"],
+      ),
+      hasStripeLiveKey: Boolean(settings.stripe_live_api_key || process.env["STRIPE_LIVE_API_KEY"]),
+      hasStripeLiveWebhook: Boolean(
+        settings.payments_live_webhook_secret || process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"],
+      ),
       connectionChecks: readChecks(settings.connection_checks),
       admins: await Promise.all(
         (admins ?? []).map(async (row) => ({
@@ -244,6 +254,70 @@ export const sendTestPlatformEmail = createServerFn({ method: "POST" })
       smtpOverride,
     });
     return { sent: true, messageId: res.id ?? null };
+  });
+
+/** Saves Stripe Sandbox / Live secret keys and webhook signing secrets. Full admins only. */
+export const saveStripeSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      stripeSandboxApiKey: z.string().trim().max(300).optional(),
+      paymentsSandboxWebhookSecret: z.string().trim().max(300).optional(),
+      stripeLiveApiKey: z.string().trim().max(300).optional(),
+      paymentsLiveWebhookSecret: z.string().trim().max(300).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { db } = await requireAdminAccess(context.userId, "finance");
+    const patch: Database["public"]["Tables"]["platform_settings"]["Update"] = {
+      updated_by: context.userId,
+      updated_at: new Date().toISOString(),
+    };
+    const sandboxKey = data.stripeSandboxApiKey?.trim() ?? "";
+    const sandboxWh = data.paymentsSandboxWebhookSecret?.trim() ?? "";
+    const liveKey = data.stripeLiveApiKey?.trim() ?? "";
+    const liveWh = data.paymentsLiveWebhookSecret?.trim() ?? "";
+
+    if (sandboxKey) {
+      if (!sandboxKey.startsWith("sk_test_") && !sandboxKey.startsWith("rk_test_")) {
+        throw new Error("Sandbox secret key must start with sk_test_ or rk_test_.");
+      }
+      patch.stripe_sandbox_api_key = sandboxKey;
+    }
+    if (sandboxWh) {
+      if (!sandboxWh.startsWith("whsec_")) {
+        throw new Error("Sandbox webhook secret must start with whsec_.");
+      }
+      patch.payments_sandbox_webhook_secret = sandboxWh;
+    }
+    if (liveKey) {
+      if (!liveKey.startsWith("sk_live_") && !liveKey.startsWith("rk_live_")) {
+        throw new Error("Live secret key must start with sk_live_ or rk_live_.");
+      }
+      patch.stripe_live_api_key = liveKey;
+    }
+    if (liveWh) {
+      if (!liveWh.startsWith("whsec_")) {
+        throw new Error("Live webhook secret must start with whsec_.");
+      }
+      patch.payments_live_webhook_secret = liveWh;
+    }
+
+    const { error } = await db.from("platform_settings").update(patch).eq("id", true);
+    if (error) throw new Error("Stripe settings could not be saved");
+
+    await recordAdminAction(db, context.userId, {
+      action: "platform.settings",
+      targetType: "platform",
+      label: "Stripe keys",
+      details: {
+        updatedSandboxKey: Boolean(sandboxKey),
+        updatedSandboxWebhook: Boolean(sandboxWh),
+        updatedLiveKey: Boolean(liveKey),
+        updatedLiveWebhook: Boolean(liveWh),
+      },
+    });
+    return { saved: true };
   });
 
 /** Read-only checks that each connected service answers. Nothing is changed at the providers. */
