@@ -341,49 +341,66 @@ export async function startOrderCheckout(token: string): Promise<string> {
   const expiresAt = Math.floor(
     Math.max(new Date(payment.expires_at).getTime(), Date.now() + 31 * 60 * 1000) / 1000,
   );
-  const session = await stripe.checkout.sessions.create(
-    {
-      mode: "payment",
-      ui_mode: "embedded_page",
-      redirect_on_completion: "if_required",
-      return_url: paymentLinkUrl(env, token),
-      expires_at: expiresAt,
-      // The amount is the total saved when the order was confirmed, never today's menu prices.
-      // Restaurant prices already include GST: Stripe works the tax out of the total, it never adds to it.
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: "aud",
-            unit_amount: payment.amount_cents,
-            tax_behavior: "inclusive",
-            product_data: { name: label, tax_code: "txcd_40060003" },
-          },
+  const baseSessionParams: Stripe.Checkout.SessionCreateParams = {
+    mode: "payment",
+    ui_mode: "embedded_page",
+    redirect_on_completion: "if_required",
+    return_url: paymentLinkUrl(env, token),
+    expires_at: expiresAt,
+    // The amount is the total saved when the order was confirmed, never today's menu prices.
+    // Restaurant prices already include GST: Stripe works the tax out of the total, it never adds to it.
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "aud",
+          unit_amount: payment.amount_cents,
+          tax_behavior: "inclusive",
+          product_data: { name: label, tax_code: "txcd_40060003" },
         },
-      ],
-      automatic_tax: { enabled: true },
-      payment_intent_data: {
-        description: label,
-        // With a verified payout account the restaurant is the seller and receives the money;
-        // without one the payment stays in 3onShift's account to be passed on.
-        ...(payment.stripe_account_id
-          ? {
-              on_behalf_of: payment.stripe_account_id,
-              transfer_data: { destination: payment.stripe_account_id },
-              ...(payment.fee_cents > 0 ? { application_fee_amount: payment.fee_cents } : {}),
-            }
-          : {}),
-        metadata: { order_id: payment.order_id, restaurant_id: payment.restaurant_id },
       },
-      metadata: {
-        order_payment_id: payment.id,
-        order_id: payment.order_id,
-        restaurant_id: payment.restaurant_id,
-      },
+    ],
+    payment_intent_data: {
+      description: label,
+      // With a verified payout account the restaurant is the seller and receives the money;
+      // without one the payment stays in 3onShift's account to be passed on.
+      ...(payment.stripe_account_id
+        ? {
+            on_behalf_of: payment.stripe_account_id,
+            transfer_data: { destination: payment.stripe_account_id },
+            ...(payment.fee_cents > 0 ? { application_fee_amount: payment.fee_cents } : {}),
+          }
+        : {}),
+      metadata: { order_id: payment.order_id, restaurant_id: payment.restaurant_id },
     },
-    // The time bucket lets a retry after a refusal go through, while a double tap opens one form.
-    { idempotencyKey: `order-pay-${payment.id}-${Math.floor(Date.now() / 60_000)}` },
-  );
+    metadata: {
+      order_payment_id: payment.id,
+      order_id: payment.order_id,
+      restaurant_id: payment.restaurant_id,
+    },
+  };
+
+  // The time bucket lets a retry after a refusal go through, while a double tap opens one form.
+  const idempotencyBase = `order-pay-${payment.id}-${Math.floor(Date.now() / 60_000)}`;
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.create(
+      { ...baseSessionParams, automatic_tax: { enabled: true } },
+      { idempotencyKey: idempotencyBase },
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (
+      !/head office address|automatic tax|automatic_tax|tax settings|tax registration/i.test(
+        message,
+      )
+    ) {
+      throw error;
+    }
+    session = await stripe.checkout.sessions.create(baseSessionParams, {
+      idempotencyKey: `${idempotencyBase}-no-tax`,
+    });
+  }
   if (!session.client_secret) throw new Error("Stripe did not open the payment form.");
   await supabaseAdmin
     .from("order_payments")

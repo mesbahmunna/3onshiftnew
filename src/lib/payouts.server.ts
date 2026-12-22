@@ -62,19 +62,42 @@ export async function ensurePayoutAccount(
   if (existing.data) return existing.data;
 
   const stripe = await resolveStripeClient(env);
-  const account = await stripe.accounts.create(
-    {
-      type: "express",
-      country: "AU",
-      ...(email ? { email } : {}),
-      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-      business_profile: { name: restaurant.name, mcc: "5812" },
-      metadata: { restaurant_id: restaurant.id },
-    },
-    // The key changes every minute: Stripe replays a saved refusal for a day, so a fixed key
-    // kept failing after Connect was switched on. A double click still creates one account.
-    { idempotencyKey: `payout-account-${env}-${restaurant.id}-${Math.floor(Date.now() / 60_000)}` },
-  );
+  const timeBucket = Math.floor(Date.now() / 60_000);
+  const baseParams = {
+    country: "AU",
+    ...(email ? { email } : {}),
+    capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+    business_profile: { name: restaurant.name, mcc: "5812" },
+    metadata: { restaurant_id: restaurant.id },
+  } satisfies Stripe.AccountCreateParams;
+
+  // Prefer controller-based Express accounts (required by managed-risk Connect platforms);
+  // fall back to legacy `type: "express"` only if a platform rejects `controller`.
+  let account: Stripe.Account;
+  try {
+    account = await stripe.accounts.create(
+      {
+        ...baseParams,
+        controller: {
+          fees: { payer: "application" },
+          losses: { payments: "stripe" },
+          stripe_dashboard: { type: "express" },
+        },
+      },
+      // The key changes every minute: Stripe replays a saved refusal for a day, so a fixed key
+      // kept failing after Connect was switched on. A double click still creates one account.
+      { idempotencyKey: `payout-account-${env}-${restaurant.id}-${timeBucket}` },
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/controller/i.test(message)) {
+      throw error;
+    }
+    account = await stripe.accounts.create(
+      { ...baseParams, type: "express" },
+      { idempotencyKey: `payout-account-${env}-${restaurant.id}-${timeBucket}-express` },
+    );
+  }
   await db.from("restaurant_payout_accounts").upsert(
     {
       restaurant_id: restaurant.id,
