@@ -74,7 +74,10 @@ export function BookingStepIndicator({
   ];
 
   return (
-    <nav aria-label="Booking steps" className="mb-4 flex items-center justify-between gap-2 px-1">
+    <nav
+      aria-label="Booking steps"
+      className="mx-auto mb-3 flex w-full max-w-[420px] items-center justify-between gap-2 px-1"
+    >
       {steps.map((item, idx) => {
         const isDone = step > item.num || (step === 3 && item.num === 3);
         const isCurrent = step === item.num;
@@ -406,100 +409,98 @@ export function BookingFlowCard({
         />
 
         {/* Step 1: SELECT DATE Calendar Card */}
-        <div className="flex min-h-[460px] flex-col justify-between rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
-          <div>
-            <div className="rounded-xl bg-[#0d1424] px-4 py-3 text-white">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
-                SELECT DATE
-              </p>
-              <p className="mt-0.5 text-xl font-bold tracking-tight">{monthLabel}</p>
-            </div>
-
-            <div className="mt-4 flex items-center justify-between gap-2 px-1">
-              <button
-                type="button"
-                disabled={!canGoPrevMonth}
-                onClick={() =>
-                  setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1))
-                }
-                aria-label="Previous month"
-                className="flex size-8 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <ChevronLeft className="size-4" />
-              </button>
-              <span className="text-sm font-bold text-foreground">{monthLabel}</span>
-              <button
-                type="button"
-                disabled={!canGoNextMonth}
-                onClick={() =>
-                  setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1))
-                }
-                aria-label="Next month"
-                className="flex size-8 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <ChevronRight className="size-4" />
-              </button>
-            </div>
-
-            <div className="mt-4 grid grid-cols-7 gap-1.5 text-center">
-              {WEEKDAYS.map((day) => (
-                <div key={day} className="py-1 text-[11px] font-semibold text-muted-foreground">
-                  {day}
-                </div>
-              ))}
-
-              {calendarDays.map(({ date, inCurrentMonth }) => {
-                const ymd = toYyyyMmDd(date);
-                const disabled = !inCurrentMonth || isDateDisabled(date);
-                const isSelected = inCurrentMonth && ymd === selectedYmd;
-
-                if (!inCurrentMonth) {
-                  return (
-                    <div
-                      key={ymd}
-                      className="flex h-10 items-center justify-center text-xs text-muted-foreground/35"
-                    >
-                      {date.getDate()}
-                    </div>
-                  );
-                }
-
-                return (
-                  <button
-                    key={ymd}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => handleSelectDate(date)}
-                    aria-label={ymd}
-                    aria-pressed={isSelected}
-                    className={cn(
-                      "flex h-10 items-center justify-center rounded-lg text-sm transition-colors",
-                      isSelected
-                        ? "bg-[#0d1424] font-bold text-white shadow-sm"
-                        : disabled
-                          ? "cursor-not-allowed text-muted-foreground/45 line-through"
-                          : "bg-muted/50 font-semibold text-foreground hover:bg-muted",
-                    )}
-                  >
-                    {date.getDate()}
-                  </button>
-                );
-              })}
-            </div>
+        <div className="mx-auto w-full max-w-[420px] rounded-2xl border bg-card p-4 shadow-sm">
+          <div className="rounded-xl bg-[#0d1424] px-4 py-3 text-white">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
+              SELECT DATE
+            </p>
+            <p className="mt-0.5 text-xl font-bold tracking-tight">{monthLabel}</p>
           </div>
 
-          <div className="mt-5 space-y-3 border-t pt-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Selected date</span>
-              <span className="font-semibold text-foreground">{selectedDateLabel}</span>
+          <div className="mt-4 flex items-center justify-between gap-2 px-1">
+            <button
+              type="button"
+              disabled={!canGoPrevMonth}
+              onClick={() =>
+                setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1))
+              }
+              aria-label="Previous month"
+              className="flex size-8 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <span className="text-sm font-bold text-foreground">{monthLabel}</span>
+            <button
+              type="button"
+              disabled={!canGoNextMonth}
+              onClick={() =>
+                setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1))
+              }
+              aria-label="Next month"
+              className="flex size-8 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          </div>
+
+          <div className="mt-4 grid grid-cols-7 gap-1.5 text-center">
+            {WEEKDAYS.map((day) => (
+              <div key={day} className="py-1 text-[11px] font-semibold text-muted-foreground">
+                {day}
+              </div>
+            ))}
+
+            {calendarDays.map(({ date, inCurrentMonth }) => {
+              const ymd = toYyyyMmDd(date);
+              const disabled = !inCurrentMonth || isDateDisabled(date);
+              const isSelected = inCurrentMonth && ymd === selectedYmd;
+
+              if (!inCurrentMonth) {
+                return (
+                  <div
+                    key={ymd}
+                    className="flex h-10 items-center justify-center text-xs text-muted-foreground/35"
+                  >
+                    {date.getDate()}
+                  </div>
+                );
+              }
+
+              return (
+                <button
+                  key={ymd}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => handleSelectDate(date)}
+                  aria-label={ymd}
+                  aria-pressed={isSelected}
+                  className={cn(
+                    "flex h-10 items-center justify-center rounded-lg text-sm transition-colors",
+                    isSelected
+                      ? "bg-[#0d1424] font-bold text-white shadow-sm"
+                      : disabled
+                        ? "cursor-not-allowed text-muted-foreground/45 line-through"
+                        : "bg-muted/50 font-semibold text-foreground hover:bg-muted",
+                  )}
+                >
+                  {date.getDate()}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex items-center justify-between gap-3 border-t pt-3">
+            <div className="min-w-0">
+              <p className="text-[11px] text-muted-foreground">Selected date</p>
+              <p className="truncate text-xs font-semibold text-foreground">{selectedDateLabel}</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {onCancel && (
                 <Button
                   type="button"
                   variant="outline"
                   onClick={onCancel}
-                  className="h-11 rounded-xl px-4 text-sm font-semibold"
+                  className="h-9 rounded-lg px-3 text-xs font-semibold"
                 >
                   Cancel
                 </Button>
@@ -511,7 +512,7 @@ export function BookingFlowCard({
                   setBookingError(null);
                   setStep(2);
                 }}
-                className="h-11 flex-1 rounded-xl text-sm font-semibold"
+                className="h-9 rounded-lg px-5 text-xs font-semibold"
                 style={buttonStyle}
               >
                 Continue
@@ -535,7 +536,7 @@ export function BookingFlowCard({
       {/* Step 2: Reserve a Table Form Card */}
       <form
         onSubmit={submitBooking}
-        className="min-h-[460px] rounded-2xl border bg-card p-5 shadow-sm"
+        className="mx-auto w-full max-w-[420px] rounded-2xl border bg-card p-4 shadow-sm sm:p-5"
       >
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="font-sans text-xl font-bold tracking-tight text-foreground">

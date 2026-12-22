@@ -18,10 +18,7 @@ import type { SolutionSlug } from "@/lib/marketing-data";
 import { demoWidgetSrc } from "@/lib/marketing-demo";
 import { DEFAULT_REGION, type RegionConfig } from "@/lib/regions";
 import { cn } from "@/lib/utils";
-import {
-  PUBLIC_CUISINE_VOICE_SCRIPTS,
-  type PublicAuAgentVoiceId,
-} from "@/lib/voice-config";
+import { PUBLIC_CUISINE_VOICE_SCRIPTS, type PublicAuAgentVoiceId } from "@/lib/voice-config";
 
 /** Section 5 interactive try-it strip tailored to each solution detail page. */
 export function SolutionInteractiveDemo({
@@ -40,8 +37,7 @@ const QUICK_CUISINES = [
   {
     id: "pizza",
     label: "Pizza",
-    greeting:
-      "Thanks for calling Tony’s Woodfire! Are you calling for pickup or delivery tonight?",
+    greeting: "Thanks for calling Tony’s Woodfire! Are you calling for pickup or delivery tonight?",
     order: "2× Large Margherita + Garlic Focaccia ($50.00 AUD)",
   },
   {
@@ -192,7 +188,9 @@ function PhoneSmsFlowDemo({ region }: { region: RegionConfig }) {
           </div>
 
           <div className="rounded-xl border bg-card p-4 text-sm">
-            <p className="text-xs text-muted-foreground">SMS sent to caller ({region.samplePhone}):</p>
+            <p className="text-xs text-muted-foreground">
+              SMS sent to caller ({region.samplePhone}):
+            </p>
             <p className="mt-1 font-medium">
               Pay for {active.order.replaceAll("AUD", region.currency)} →{" "}
               <span className="text-primary underline">pay.3onshift.com/o/9c14</span>
@@ -296,7 +294,7 @@ function WidgetCustomiserDemo({ region }: { region: RegionConfig }) {
             loading="lazy"
             title="3onShift AI Website Wizard live demo"
             allow="microphone"
-            className="h-[520px] w-full border-0"
+            className="h-[660px] w-full border-0"
           />
         </div>
       </div>

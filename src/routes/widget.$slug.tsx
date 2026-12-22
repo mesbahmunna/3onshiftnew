@@ -1,15 +1,9 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { LoaderCircle, MessageSquare, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { LoaderCircle } from "lucide-react";
 import { deriveGhlResourcesUrl, type PublicGhlWebWidget } from "@/lib/ghl-widget";
-import {
-  MARKETING_DEMO_SLUG,
-  MARKETING_DEMO_WIDGET,
-  marketingDemoDisplay,
-  parseDemoFlag,
-} from "@/lib/marketing-demo";
-import { WIDGET_BRAND_NAME, contrastTextColor, normaliseHexColor } from "@/lib/widget-theme";
+import { MARKETING_DEMO_SLUG, MARKETING_DEMO_WIDGET, parseDemoFlag } from "@/lib/marketing-demo";
+import { normaliseHexColor } from "@/lib/widget-theme";
 
 export const Route = createFileRoute("/widget/$slug")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -50,15 +44,9 @@ type WidgetInfo = {
 
 function PublicWidgetPage() {
   const { slug } = Route.useParams();
-  const { color, demo: demoFlag } = Route.useSearch();
-  const [embedded, setEmbedded] = useState(false);
-  useEffect(() => {
-    setEmbedded(window.parent !== window);
-  }, []);
-  const demoDisplay = marketingDemoDisplay({ slug, demoFlag, embedded });
+  const { demo: demoFlag } = Route.useSearch();
   const [info, setInfo] = useState<WidgetInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const accentText = contrastTextColor(color);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,12 +70,6 @@ function PublicWidgetPage() {
       cancelled = true;
     };
   }, [slug]);
-
-  function closePanel() {
-    if (window.parent && window.parent !== window) {
-      window.parent.postMessage({ type: "dineline:close" }, "*");
-    }
-  }
 
   if (loadError) {
     return (
@@ -113,30 +95,7 @@ function PublicWidgetPage() {
         : null;
 
   return (
-    <main className="flex h-screen flex-col bg-background text-foreground">
-      <header
-        className="flex items-center justify-between gap-2 px-4 py-3"
-        style={{ backgroundColor: color, color: accentText }}
-      >
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{demoDisplay?.name ?? info.name}</p>
-          <p className="truncate text-[11px] opacity-80">
-            {demoDisplay?.receptionistName ?? info.receptionistName} ·{" "}
-            {info.aiPaused ? "Currently paused" : "Online now"}
-          </p>
-        </div>
-        {typeof window !== "undefined" && window.parent !== window && (
-          <button
-            type="button"
-            onClick={closePanel}
-            aria-label="Close"
-            className="rounded-full p-1 opacity-80 hover:bg-black/15 hover:opacity-100"
-          >
-            <X className="size-4" />
-          </button>
-        )}
-      </header>
-
+    <main className="relative flex min-h-screen flex-col overflow-hidden bg-slate-50 text-foreground">
       {info.widgetAllowed === false && !(demoFlag && slug === MARKETING_DEMO_SLUG) ? (
         <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
           Website chat and voice calls are not included in this restaurant&apos;s current plan.
@@ -147,38 +106,135 @@ function PublicWidgetPage() {
           directly.
         </div>
       ) : ghlWidget ? (
-        <WidgetGhlHosted
-          info={info}
-          ghlWidget={ghlWidget}
-          accentColor={color}
-          accentText={accentText}
-          autoOpen={demoFlag}
-        />
+        <WidgetGhlHosted ghlWidget={ghlWidget} autoOpen={demoFlag} />
       ) : (
         <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
           Our website chat and voice assistant is being activated. Please call the restaurant
           directly or check back soon.
         </div>
       )}
-
-      <footer className="border-t bg-card py-1.5 text-center text-[11px] text-muted-foreground">
-        Powered by <span className="font-semibold text-foreground">{WIDGET_BRAND_NAME}</span>
-      </footer>
     </main>
   );
 }
 
+function WebsiteSkeletonBackdrop({
+  loaded,
+  scriptError,
+}: {
+  loaded: boolean;
+  scriptError: boolean;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none flex min-h-screen flex-1 flex-col select-none"
+    >
+      {/* Top website navigation skeleton */}
+      <div className="border-b border-slate-200/80 bg-white/95 px-6 py-4">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="size-8 rounded-lg bg-slate-200" />
+            <div className="h-4 w-28 rounded-full bg-slate-200" />
+          </div>
+          <div className="hidden items-center gap-6 sm:flex">
+            <div className="h-3 w-14 rounded-full bg-slate-200/80" />
+            <div className="h-3 w-16 rounded-full bg-slate-200/80" />
+            <div className="h-3 w-12 rounded-full bg-slate-200/80" />
+            <div className="h-3 w-16 rounded-full bg-slate-200/80" />
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-20 rounded-full bg-slate-200/80" />
+            <div className="h-8 w-24 rounded-full bg-slate-300/80" />
+          </div>
+        </div>
+      </div>
+
+      {/* Main wireframe content */}
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-6 py-8">
+        {/* Hero section skeleton */}
+        <div className="grid items-center gap-8 rounded-2xl border border-slate-200/80 bg-white p-6 sm:grid-cols-2 sm:p-8">
+          <div className="space-y-4">
+            <div className="h-5 w-32 rounded-full bg-slate-200/80" />
+            <div className="space-y-2.5">
+              <div className="h-7 w-11/12 rounded-lg bg-slate-200" />
+              <div className="h-7 w-3/4 rounded-lg bg-slate-200" />
+            </div>
+            <div className="space-y-2 pt-1">
+              <div className="h-3.5 w-full rounded-full bg-slate-100" />
+              <div className="h-3.5 w-5/6 rounded-full bg-slate-100" />
+              <div className="h-3.5 w-2/3 rounded-full bg-slate-100" />
+            </div>
+            <div className="flex flex-wrap gap-3 pt-2">
+              <div className="h-10 w-32 rounded-xl bg-slate-300/85" />
+              <div className="h-10 w-28 rounded-xl border border-slate-200 bg-slate-100" />
+            </div>
+          </div>
+
+          <div className="flex aspect-[4/3] items-center justify-center rounded-xl border border-slate-200/70 bg-slate-100/90 p-6">
+            <div className="flex w-full max-w-[200px] flex-col items-center gap-3">
+              <div className="size-12 rounded-full bg-slate-200/90" />
+              <div className="h-3 w-32 rounded-full bg-slate-200" />
+              <div className="h-2.5 w-24 rounded-full bg-slate-200/70" />
+            </div>
+          </div>
+        </div>
+
+        {/* 3-card menu / sections skeleton */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="h-5 w-40 rounded-lg bg-slate-200" />
+            <div className="h-3.5 w-20 rounded-full bg-slate-200/80" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[0, 1, 2].map((cardIdx) => (
+              <div
+                key={cardIdx}
+                className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4"
+              >
+                <div className="h-28 w-full rounded-xl bg-slate-100" />
+                <div className="h-4 w-2/3 rounded-md bg-slate-200" />
+                <div className="space-y-1.5">
+                  <div className="h-3 w-full rounded-full bg-slate-100" />
+                  <div className="h-3 w-4/5 rounded-full bg-slate-100" />
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <div className="h-4 w-14 rounded-md bg-slate-200/90" />
+                  <div className="h-7 w-20 rounded-lg bg-slate-200/80" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Bottom info strip skeleton */}
+        <div className="mt-auto grid gap-4 rounded-2xl border border-slate-200/80 bg-white/80 p-5 sm:grid-cols-3">
+          {[0, 1, 2].map((col) => (
+            <div key={col} className="space-y-2">
+              <div className="h-3.5 w-24 rounded-full bg-slate-200" />
+              <div className="h-2.5 w-36 rounded-full bg-slate-100" />
+              <div className="h-2.5 w-28 rounded-full bg-slate-100" />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {!loaded && !scriptError && (
+        <div className="fixed bottom-5 right-5 flex size-13 animate-pulse items-center justify-center rounded-full bg-slate-300/80 shadow-sm" />
+      )}
+      {scriptError && (
+        <div className="fixed bottom-5 left-5 rounded-xl border bg-white px-3 py-2 text-xs text-destructive shadow-sm">
+          Could not load the chat &amp; voice widget.
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WidgetGhlHosted({
-  info,
   ghlWidget,
-  accentColor,
-  accentText,
   autoOpen = false,
 }: {
-  info: WidgetInfo;
   ghlWidget: PublicGhlWebWidget & { resourcesUrl?: string };
-  accentColor: string;
-  accentText: string;
   autoOpen?: boolean;
 }) {
   const [loaded, setLoaded] = useState(false);
@@ -240,47 +296,5 @@ function WidgetGhlHosted({
     return () => window.clearInterval(timer);
   }, [autoOpen, loaded]);
 
-  function openGhlWidget() {
-    const lc = (
-      window as unknown as {
-        leadConnector?: { chatWidget?: { openWidget?: () => void } };
-      }
-    ).leadConnector;
-    if (lc?.chatWidget?.openWidget) {
-      lc.chatWidget.openWidget();
-      return;
-    }
-    const host = document.querySelector("chat-widget");
-    const launcher = host?.shadowRoot?.querySelector<HTMLElement>("button");
-    launcher?.click();
-  }
-
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-      <div
-        className="flex size-12 items-center justify-center rounded-2xl shadow-sm"
-        style={{ backgroundColor: accentColor, color: accentText }}
-      >
-        <MessageSquare className="size-6" />
-      </div>
-      <div className="max-w-sm space-y-1.5">
-        <h2 className="text-base font-semibold text-foreground">{info.name} AI Assistant</h2>
-        <p className="text-sm text-muted-foreground">
-          {scriptError
-            ? "Could not load the chat & voice widget. Check the widget configuration or try again."
-            : loaded
-              ? "Use the chat & voice bubble in the bottom-right corner to ask about the menu, place a pickup or delivery order, or book a table."
-              : "Loading live Web Chat & Voice assistant…"}
-        </p>
-      </div>
-      <Button
-        type="button"
-        disabled={!loaded || scriptError}
-        onClick={openGhlWidget}
-        style={{ backgroundColor: accentColor, color: accentText }}
-      >
-        {loaded ? "Open Chat & Voice Assistant" : "Loading assistant…"}
-      </Button>
-    </div>
-  );
+  return <WebsiteSkeletonBackdrop loaded={loaded} scriptError={scriptError} />;
 }

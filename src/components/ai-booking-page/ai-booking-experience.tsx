@@ -143,7 +143,7 @@ export function BookingLiveDemoSection() {
             src={demoReserveSrc()}
             title="Live sample: table booking calendar for a demo restaurant"
             loading="lazy"
-            className="h-[min(600px,78svh)] min-h-[460px] w-full rounded-2xl border bg-background"
+            className="h-[min(780px,85svh)] min-h-[660px] w-full rounded-2xl border bg-background"
           />
         ) : (
           <iframe
@@ -152,10 +152,9 @@ export function BookingLiveDemoSection() {
             title="Live sample: book a table with the AI at a demo restaurant"
             allow="microphone"
             loading="lazy"
-            className="h-[min(560px,78svh)] min-h-[440px] w-full rounded-2xl border bg-background"
+            className="h-[min(740px,85svh)] min-h-[620px] w-full rounded-2xl border bg-background"
           />
         )}
-
       </div>
     </section>
   );
@@ -208,19 +207,31 @@ export function BookingJourneyAndDashboardSection() {
                 Online Calendar
               </div>
             </div>
-            <div className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]" aria-hidden="true" />
+            <div
+              className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]"
+              aria-hidden="true"
+            />
             <div className="w-full max-w-xs rounded-2xl bg-[#102D19] px-5 py-3 text-center text-sm font-semibold text-white shadow-md">
               3onShift AI Table Booking
             </div>
-            <div className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]" aria-hidden="true" />
+            <div
+              className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]"
+              aria-hidden="true"
+            />
             <div className="w-full max-w-xs rounded-2xl border bg-card px-5 py-3 text-center text-sm font-semibold shadow-sm">
               Collect Guest Details → Check Live Availability
             </div>
-            <div className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]" aria-hidden="true" />
+            <div
+              className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]"
+              aria-hidden="true"
+            />
             <div className="rounded-full border-2 border-dashed border-[#F35C02] bg-[#102D19] px-6 py-2 text-xs font-bold uppercase tracking-wider text-white">
               Preferred Time Available?
             </div>
-            <div className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]" aria-hidden="true" />
+            <div
+              className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]"
+              aria-hidden="true"
+            />
             <div className="grid w-full max-w-md grid-cols-2 gap-3 text-xs font-bold">
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-3 text-center text-[#102D19]">
                 Yes → Confirm Reservation
@@ -229,7 +240,10 @@ export function BookingJourneyAndDashboardSection() {
                 No → Suggest Alternative Times
               </div>
             </div>
-            <div className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]" aria-hidden="true" />
+            <div
+              className="h-5 w-0.5 border-l-2 border-dashed border-[#F35C02]"
+              aria-hidden="true"
+            />
             <div className="grid w-full max-w-md grid-cols-2 gap-3 text-xs font-semibold">
               <div className="rounded-2xl border bg-card px-3 py-3 text-center">
                 Guest Receives Confirmation

@@ -145,7 +145,7 @@ export function DemoView({
               title={active.frameTitle}
               loading="lazy"
               {...(active.microphone ? { allow: "microphone" } : {})}
-              className="mt-4 h-[min(640px,78svh)] min-h-[460px] w-full rounded-2xl border bg-background"
+              className="mt-4 h-[min(820px,88svh)] min-h-[680px] w-full rounded-2xl border bg-background"
             />
           )}
 

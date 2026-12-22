@@ -137,9 +137,9 @@ function PublicReservationPage() {
 
   return (
     <main ref={containerRef} className="flex flex-col bg-background text-foreground">
-      <div className="mx-auto w-full max-w-lg p-4 sm:p-6">
+      <div className="mx-auto w-full max-w-[452px] p-4">
         {unavailable ? (
-          <div className="flex min-h-[460px] items-center justify-center rounded-2xl border bg-muted/40 p-6 text-center text-sm text-muted-foreground">
+          <div className="flex min-h-[420px] items-center justify-center rounded-2xl border bg-muted/40 p-6 text-center text-sm text-muted-foreground">
             Online table reservations are currently paused. Please contact {displayName} directly.
           </div>
         ) : confirmed ? (
@@ -150,7 +150,7 @@ function PublicReservationPage() {
               accentText={accentText}
               thirdLabel={confirmed.status === "pending" ? "Submitted" : "Confirmed"}
             />
-            <div className="flex min-h-[460px] items-center justify-center rounded-2xl border bg-card p-6 text-center shadow-sm">
+            <div className="mx-auto flex min-h-[420px] w-full max-w-[420px] items-center justify-center rounded-2xl border bg-card p-5 text-center shadow-sm">
               <div className="w-full max-w-sm">
                 <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600">
                   <CalendarCheck2 className="size-7" />
